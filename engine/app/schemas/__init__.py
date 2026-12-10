@@ -414,3 +414,97 @@ class PipelineExportResponse(BaseModel):
     format: Literal["yaml", "json"]
     content: str
     filename: str
+
+
+class ExecutionStartRequest(BaseModel):
+    input_data: dict[str, Any] = Field(default_factory=dict)
+    max_concurrency: int | None = Field(default=None, ge=1, le=32)
+
+
+class ExecutionResumeRequest(BaseModel):
+    retry_failed: bool = True
+
+
+class ApprovalDecisionRequest(BaseModel):
+    decision: Literal["approved", "rejected"]
+    comment: str = Field(default="", max_length=4000)
+
+
+class ArtifactResponse(BaseModel):
+    id: str
+    node_execution_id: str
+    file_path: str
+    relative_path: str
+    filename: str
+    mime_type: str
+
+
+class ApprovalItemResponse(BaseModel):
+    id: str
+    execution_id: str
+    pipeline_name: str
+    node_execution_id: str
+    node_id: str
+    node_name: str
+    message: str
+    require_comment: bool = False
+    status: str
+    decision: str | None = None
+    requested_at: datetime
+    decided_at: datetime | None = None
+    upstream_summary: str = ""
+
+
+class NodeExecutionResponse(BaseModel):
+    id: str
+    execution_id: str
+    node_id: str
+    node_name: str
+    node_type: str
+    status: str
+    process_id: int | None = None
+    stdout_path: str | None = None
+    stderr_path: str | None = None
+    input_data: dict[str, Any] = Field(default_factory=dict)
+    output_data: dict[str, Any] = Field(default_factory=dict)
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    artifacts: list[ArtifactResponse] = Field(default_factory=list)
+    approvals: list[ApprovalItemResponse] = Field(default_factory=list)
+
+
+class ExecutionSummaryResponse(BaseModel):
+    id: str
+    pipeline_id: str
+    pipeline_name: str
+    status: str
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    error_message: str | None = None
+    node_count: int = 0
+
+
+class ExecutionDetailResponse(BaseModel):
+    id: str
+    pipeline_id: str
+    pipeline_name: str
+    status: str
+    input_data: dict[str, Any] = Field(default_factory=dict)
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+    error_message: str | None = None
+    node_executions: list[NodeExecutionResponse] = Field(default_factory=list)
+
+
+class NodeLogsResponse(BaseModel):
+    node_execution_id: str
+    stdout: str
+    stderr: str
+
+
+class ArtifactContentResponse(BaseModel):
+    id: str
+    filename: str
+    mime_type: str
+    size_bytes: int
+    content: str | None = None

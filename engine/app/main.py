@@ -19,6 +19,8 @@ from app import __version__
 from app.api.router import api_router
 from app.core.config import EngineSettings, configure_settings, get_settings
 from app.database.session import reset_engine_cache, run_migrations
+from app.orchestration.scheduler import execution_scheduler
+from app.services.execution_service import reconcile_interrupted_executions
 from app.services.workspace_watcher import watcher_manager
 
 
@@ -31,9 +33,13 @@ def create_app(custom_settings: EngineSettings | None = None) -> FastAPI:
     async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         import asyncio
 
-        watcher_manager.bind_loop(asyncio.get_running_loop())
+        loop = asyncio.get_running_loop()
+        watcher_manager.bind_loop(loop)
+        execution_scheduler.bind_loop(loop)
         run_migrations(settings)
+        reconcile_interrupted_executions()
         yield
+        await execution_scheduler.shutdown_all()
         watcher_manager.stop()
         reset_engine_cache()
 

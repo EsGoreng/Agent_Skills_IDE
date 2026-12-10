@@ -1,6 +1,12 @@
 import type {
+  ApprovalItem,
+  ArtifactContentResult,
   DeleteResult,
   EngineConnection,
+  ExecutionDetail,
+  ExecutionStreamEvent,
+  ExecutionSummary,
+  NodeLogsResult,
   OutputFormat,
   PermissionProfile,
   PipelineDocument,
@@ -389,4 +395,89 @@ export const vspApi = {
     apiFetch<PipelineExportResult>(
       `/api/v1/projects/${projectId}/pipelines/${pipelineId}/export?format=${format}`,
     ),
+
+  listExecutions: (projectId: string) =>
+    apiFetch<ExecutionSummary[]>(`/api/v1/projects/${projectId}/executions`),
+
+  getExecution: (projectId: string, executionId: string) =>
+    apiFetch<ExecutionDetail>(`/api/v1/projects/${projectId}/executions/${executionId}`),
+
+  executePipeline: (
+    projectId: string,
+    pipelineId: string,
+    payload: { input_data?: Record<string, unknown>; max_concurrency?: number } = {},
+  ) =>
+    apiFetch<ExecutionDetail>(`/api/v1/projects/${projectId}/pipelines/${pipelineId}/execute`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  cancelExecution: (projectId: string, executionId: string) =>
+    apiFetch<ExecutionDetail>(`/api/v1/projects/${projectId}/executions/${executionId}/cancel`, {
+      method: "POST",
+    }),
+
+  resumeExecution: (projectId: string, executionId: string, retryFailed = true) =>
+    apiFetch<ExecutionDetail>(`/api/v1/projects/${projectId}/executions/${executionId}/resume`, {
+      method: "POST",
+      body: JSON.stringify({ retry_failed: retryFailed }),
+    }),
+
+  failPausedExecution: (projectId: string, executionId: string) =>
+    apiFetch<ExecutionDetail>(`/api/v1/projects/${projectId}/executions/${executionId}/fail`, {
+      method: "POST",
+    }),
+
+  getNodeLogs: (projectId: string, executionId: string, nodeExecutionId: string) =>
+    apiFetch<NodeLogsResult>(
+      `/api/v1/projects/${projectId}/executions/${executionId}/nodes/${nodeExecutionId}/logs`,
+    ),
+
+  getArtifactContent: (projectId: string, executionId: string, artifactId: string) =>
+    apiFetch<ArtifactContentResult>(
+      `/api/v1/projects/${projectId}/executions/${executionId}/artifacts/${artifactId}`,
+    ),
+
+  listApprovals: (projectId: string, status?: string) => {
+    const qs = status ? `?status=${encodeURIComponent(status)}` : "";
+    return apiFetch<ApprovalItem[]>(`/api/v1/projects/${projectId}/approvals${qs}`);
+  },
+
+  decideApproval: (
+    projectId: string,
+    approvalId: string,
+    decision: "approved" | "rejected",
+    comment = "",
+  ) =>
+    apiFetch<ExecutionDetail>(`/api/v1/projects/${projectId}/approvals/${approvalId}/decide`, {
+      method: "POST",
+      body: JSON.stringify({ decision, comment }),
+    }),
 };
+
+export async function connectExecutionEvents(
+  executionId: string,
+  onEvent: (event: ExecutionStreamEvent) => void,
+): Promise<() => void> {
+  const conn = await resolveEngineConnection();
+  const wsBase = conn.baseUrl.replace(/^http/i, "ws");
+  const url = `${wsBase}/api/v1/events?token=${encodeURIComponent(conn.token)}&execution_id=${encodeURIComponent(executionId)}`;
+  const ws = new WebSocket(url);
+
+  ws.onmessage = (msg) => {
+    try {
+      const parsed = JSON.parse(String(msg.data)) as ExecutionStreamEvent;
+      if (parsed.type !== "heartbeat") {
+        onEvent(parsed);
+      }
+    } catch {
+      // ignore malformed event payload
+    }
+  };
+
+  return () => {
+    if (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING) {
+      ws.close();
+    }
+  };
+}

@@ -19,12 +19,16 @@ import {
   ProjectSettingsModal,
 } from "@/features/projects/ProjectModals";
 import { ProjectSidebar } from "@/features/projects/ProjectSidebar";
+import { ExecutionsWorkspace } from "@/features/executions/ExecutionsWorkspace";
 import { PipelineWorkspace } from "@/features/pipeline/PipelineWorkspace";
 import { ProvidersWorkspace } from "@/features/providers/ProvidersWorkspace";
 import { SkillsWorkspace } from "@/features/skills/SkillsWorkspace";
-import { vspApi } from "@/lib/api-client";
+import { connectExecutionEvents, vspApi } from "@/lib/api-client";
 import type { ParsedSkillModel } from "@/lib/skill-document";
 import type {
+  ApprovalItem,
+  ExecutionDetail,
+  ExecutionSummary,
   PipelineDocument,
   PipelineSummary,
   ProjectSettings,
@@ -37,11 +41,11 @@ import type {
   WorkspaceTab,
 } from "@/types/vsp";
 
-const TABS: { id: WorkspaceTab; label: string; icon: React.ComponentType<{ className?: string }>; phase?: string }[] = [
+const TABS: { id: WorkspaceTab; label: string; icon: React.ComponentType<{ className?: string }> }[] = [
   { id: "skills", label: "Skills", icon: Layers },
   { id: "pipelines", label: "Pipelines", icon: GitBranch },
   { id: "providers", label: "Providers", icon: TerminalSquare },
-  { id: "executions", label: "Executions", icon: Activity, phase: "Phase 4" },
+  { id: "executions", label: "Executions", icon: Activity },
 ];
 
 export function IdeShell() {
@@ -65,6 +69,13 @@ export function IdeShell() {
 
   const [pipelines, setPipelines] = useState<PipelineSummary[]>([]);
   const [selectedPipeline, setSelectedPipeline] = useState<PipelineDocument | null>(null);
+
+  const [executions, setExecutions] = useState<ExecutionSummary[]>([]);
+  const [selectedExecution, setSelectedExecution] = useState<ExecutionDetail | null>(null);
+  const [pendingApprovals, setPendingApprovals] = useState<ApprovalItem[]>([]);
+  const [liveLogsByNode, setLiveLogsByNode] = useState<
+    Record<string, { stdout: string; stderr: string }>
+  >({});
 
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [openProjectModal, setOpenProjectModal] = useState<"open" | "import" | null>(null);
@@ -114,6 +125,15 @@ export function IdeShell() {
     setPipelines(list);
   }, []);
 
+  const refreshExecutions = useCallback(async (projectId: string) => {
+    const [exList, apList] = await Promise.all([
+      vspApi.listExecutions(projectId),
+      vspApi.listApprovals(projectId, "pending"),
+    ]);
+    setExecutions(exList);
+    setPendingApprovals(apList);
+  }, []);
+
   const bootstrap = useCallback(async () => {
     setEngineError(null);
     try {
@@ -144,12 +164,70 @@ export function IdeShell() {
       setProviderLogs([]);
       setPipelines([]);
       setSelectedPipeline(null);
+      setExecutions([]);
+      setSelectedExecution(null);
+      setPendingApprovals([]);
+      setLiveLogsByNode({});
       return;
     }
     void refreshSkills(activeProjectId, searchQuery);
     void refreshProviders(activeProjectId);
     void refreshPipelines(activeProjectId);
-  }, [activeProjectId, engineReady, searchQuery, refreshSkills, refreshProviders, refreshPipelines]);
+    void refreshExecutions(activeProjectId);
+  }, [activeProjectId, engineReady, searchQuery, refreshSkills, refreshProviders, refreshPipelines, refreshExecutions]);
+
+  const activeExecutionId = selectedExecution?.id ?? null;
+  const activeExecutionStatus = selectedExecution?.status ?? null;
+
+  useEffect(() => {
+    if (!activeProjectId || !activeExecutionId || !engineReady) return;
+    if (activeExecutionStatus !== "running" && activeExecutionStatus !== "pending" && activeExecutionStatus !== "cancelling") {
+      return;
+    }
+
+    let closed = false;
+    let disconnect: (() => void) | null = null;
+    void connectExecutionEvents(activeExecutionId, (ev) => {
+      if (closed) return;
+      if (ev.type === "node.log" && ev.node_execution_id && ev.line) {
+        const streamKey = ev.stream === "stderr" ? "stderr" : "stdout";
+        const neId = ev.node_execution_id;
+        const line = ev.line;
+        setLiveLogsByNode((prev) => {
+          const cur = prev[neId] ?? { stdout: "", stderr: "" };
+          return {
+            ...prev,
+            [neId]: {
+              ...cur,
+              [streamKey]: cur[streamKey] + line,
+            },
+          };
+        });
+      } else if (
+        ev.type === "node.status" ||
+        ev.type === "execution.status" ||
+        ev.type === "approval.requested" ||
+        ev.type === "approval.decided"
+      ) {
+        void vspApi.getExecution(activeProjectId, activeExecutionId).then(setSelectedExecution);
+        void refreshExecutions(activeProjectId);
+      }
+    }).then((fn) => {
+      if (closed) fn();
+      else disconnect = fn;
+    });
+
+    const poller = setInterval(() => {
+      void vspApi.getExecution(activeProjectId, activeExecutionId).then(setSelectedExecution);
+      void refreshExecutions(activeProjectId);
+    }, 1500);
+
+    return () => {
+      closed = true;
+      disconnect?.();
+      clearInterval(poller);
+    };
+  }, [activeProjectId, activeExecutionId, activeExecutionStatus, engineReady, refreshExecutions]);
 
   useEffect(() => {
     if (!activeProjectId || !selectedProviderId || !engineReady) {
@@ -233,8 +311,9 @@ export function IdeShell() {
 
         {/* Tab Bar */}
         <nav className="flex items-center gap-1" aria-label="Workspace views">
-          {TABS.map(({ id, label, icon: Icon, phase }) => {
+          {TABS.map(({ id, label, icon: Icon }) => {
             const active = activeTab === id;
+            const badge = id === "executions" && pendingApprovals.length > 0 ? pendingApprovals.length : 0;
             return (
               <button
                 key={id}
@@ -248,9 +327,9 @@ export function IdeShell() {
               >
                 <Icon className="h-3.5 w-3.5" />
                 <span>{label}</span>
-                {phase ? (
-                  <span className="rounded bg-[#0e131b] px-1.5 py-0.5 text-[10px] text-slate-500">
-                    {phase}
+                {badge > 0 ? (
+                  <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
+                    {badge}
                   </span>
                 ) : null}
               </button>
@@ -467,14 +546,84 @@ export function IdeShell() {
                 if (!activeProjectId) throw new Error("No active project.");
                 return vspApi.exportPipeline(activeProjectId, pipelineId, format);
               }}
+              onRunPipeline={async (pipelineId, inputData) => {
+                if (!activeProjectId) return;
+                setLiveLogsByNode({});
+                const detail = await vspApi.executePipeline(activeProjectId, pipelineId, {
+                  input_data: inputData,
+                });
+                setSelectedExecution(detail);
+                await refreshExecutions(activeProjectId);
+                setActiveTab("executions");
+              }}
             />
           ) : (
-            <PhaseRoadmapPlaceholder tab={activeTab} />
+            <ExecutionsWorkspace
+              project={activeProject}
+              executions={executions}
+              selectedExecution={selectedExecution}
+              pendingApprovals={pendingApprovals}
+              liveLogsByNode={liveLogsByNode}
+              onSelectExecution={(id) => {
+                if (!activeProjectId) return;
+                setLiveLogsByNode({});
+                void vspApi.getExecution(activeProjectId, id).then(setSelectedExecution);
+              }}
+              onRefreshExecutions={async () => {
+                if (!activeProjectId) return;
+                await refreshExecutions(activeProjectId);
+                if (selectedExecution) {
+                  const detail = await vspApi.getExecution(activeProjectId, selectedExecution.id);
+                  setSelectedExecution(detail);
+                }
+              }}
+              onCancelExecution={async (executionId) => {
+                if (!activeProjectId) return;
+                const detail = await vspApi.cancelExecution(activeProjectId, executionId);
+                setSelectedExecution(detail);
+                await refreshExecutions(activeProjectId);
+              }}
+              onResumeExecution={async (executionId, retryFailed = true) => {
+                if (!activeProjectId) return;
+                const detail = await vspApi.resumeExecution(
+                  activeProjectId,
+                  executionId,
+                  retryFailed,
+                );
+                setSelectedExecution(detail);
+                await refreshExecutions(activeProjectId);
+              }}
+              onFailPausedExecution={async (executionId) => {
+                if (!activeProjectId) return;
+                const detail = await vspApi.failPausedExecution(activeProjectId, executionId);
+                setSelectedExecution(detail);
+                await refreshExecutions(activeProjectId);
+              }}
+              onDecideApproval={async (approvalId, decision, comment) => {
+                if (!activeProjectId) return;
+                const detail = await vspApi.decideApproval(
+                  activeProjectId,
+                  approvalId,
+                  decision,
+                  comment,
+                );
+                setSelectedExecution(detail);
+                await refreshExecutions(activeProjectId);
+              }}
+              onLoadNodeLogs={async (executionId, nodeExecutionId) => {
+                if (!activeProjectId) throw new Error("No active project.");
+                return vspApi.getNodeLogs(activeProjectId, executionId, nodeExecutionId);
+              }}
+              onLoadArtifact={async (executionId, artifactId) => {
+                if (!activeProjectId) throw new Error("No active project.");
+                return vspApi.getArtifactContent(activeProjectId, executionId, artifactId);
+              }}
+            />
           )}
         </main>
 
         {/* Right Inspector Panel (SRS 10.1) */}
-        {activeTab !== "pipelines" ? (
+        {activeTab !== "pipelines" && activeTab !== "executions" ? (
         <aside className="flex h-full w-72 shrink-0 flex-col border-l border-[#252e3f] bg-[#11161f]">
           <div className="border-b border-[#252e3f] px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Inspector
@@ -702,28 +851,6 @@ export function IdeShell() {
           </div>
         </form>
       </Modal>
-    </div>
-  );
-}
-
-function PhaseRoadmapPlaceholder({ tab }: { tab: WorkspaceTab }) {
-  if (tab !== "executions") return null;
-  const info = {
-    title: "Execution Monitor & History",
-    phase: "Scheduled for Phase 4",
-    summary:
-      "Run sequential and parallel pipelines with real-time stdout/stderr streaming, checkpoints, retry/timeout policies, process-tree cancellation, and approval gates.",
-  };
-
-  return (
-    <div className="flex h-full flex-1 items-center justify-center p-8">
-      <div className="max-w-md rounded-lg border border-[#252e3f] bg-[#11161f] p-6">
-        <span className="inline-block rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium text-sky-300">
-          {info.phase}
-        </span>
-        <h2 className="mt-3 text-base font-semibold text-slate-100">{info.title}</h2>
-        <p className="mt-2 text-xs leading-relaxed text-slate-400">{info.summary}</p>
-      </div>
     </div>
   );
 }

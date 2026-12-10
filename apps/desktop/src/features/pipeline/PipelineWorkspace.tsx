@@ -21,6 +21,7 @@ import {
   FilePlus2,
   Import,
   LayoutGrid,
+  Play,
   Plus,
   Redo2,
   Save,
@@ -96,6 +97,7 @@ interface PipelineWorkspaceProps {
     overwrite: boolean;
   }) => Promise<void>;
   onExportPipeline: (pipelineId: string, format: "yaml" | "json") => Promise<PipelineExportResult>;
+  onRunPipeline?: (pipelineId: string, inputData: Record<string, unknown>) => Promise<void>;
 }
 
 const NODE_TYPES = {
@@ -123,6 +125,7 @@ function PipelineCanvasInner({
   onValidatePipeline,
   onImportPipeline,
   onExportPipeline,
+  onRunPipeline,
 }: PipelineWorkspaceProps) {
   const { screenToFlowPosition } = useReactFlow();
   const historyRef = useRef(new UndoRedoHistory());
@@ -579,6 +582,24 @@ function PipelineCanvasInner({
                   <Save className="h-3.5 w-3.5" />
                   {saving ? "Saving..." : "Save"}
                 </button>
+                {onRunPipeline ? (
+                  <button
+                    type="button"
+                    disabled={dirty || Boolean(validation && !validation.valid)}
+                    onClick={() => void onRunPipeline(selectedPipeline.id, {})}
+                    title={
+                      dirty
+                        ? "Save pipeline before running"
+                        : validation && !validation.valid
+                          ? "Fix graph validation errors before running"
+                          : "Execute pipeline"
+                    }
+                    className="flex items-center gap-1 rounded bg-emerald-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
+                  >
+                    <Play className="h-3.5 w-3.5" />
+                    Run
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   onClick={() => void onDeletePipeline(selectedPipeline.id)}

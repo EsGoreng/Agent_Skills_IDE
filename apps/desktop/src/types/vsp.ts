@@ -301,3 +301,118 @@ export interface PipelineExportResult {
   content: string;
   filename: string;
 }
+
+export type PipelineExecutionStatus =
+  | "pending"
+  | "running"
+  | "paused"
+  | "cancelling"
+  | "succeeded"
+  | "failed"
+  | "cancelled";
+
+export type NodeExecutionStatus =
+  | "pending"
+  | "queued"
+  | "running"
+  | "waiting_approval"
+  | "retrying"
+  | "succeeded"
+  | "failed"
+  | "skipped"
+  | "cancelled";
+
+export interface ArtifactInfo {
+  id: string;
+  node_execution_id: string;
+  file_path: string;
+  relative_path: string;
+  filename: string;
+  mime_type: string;
+}
+
+export interface ApprovalItem {
+  id: string;
+  execution_id: string;
+  pipeline_name: string;
+  node_execution_id: string;
+  node_id: string;
+  node_name: string;
+  message: string;
+  require_comment: boolean;
+  status: string;
+  decision: string | null;
+  requested_at: string;
+  decided_at: string | null;
+  upstream_summary: string;
+}
+
+export interface NodeExecutionDetail {
+  id: string;
+  execution_id: string;
+  node_id: string;
+  node_name: string;
+  node_type: string;
+  status: NodeExecutionStatus;
+  process_id: number | null;
+  stdout_path: string | null;
+  stderr_path: string | null;
+  input_data: Record<string, unknown>;
+  output_data: Record<string, unknown>;
+  started_at: string | null;
+  finished_at: string | null;
+  artifacts: ArtifactInfo[];
+  approvals: ApprovalItem[];
+}
+
+export interface ExecutionSummary {
+  id: string;
+  pipeline_id: string;
+  pipeline_name: string;
+  status: PipelineExecutionStatus;
+  started_at: string | null;
+  finished_at: string | null;
+  error_message: string | null;
+  node_count: number;
+}
+
+export interface ExecutionDetail {
+  id: string;
+  pipeline_id: string;
+  pipeline_name: string;
+  status: PipelineExecutionStatus;
+  input_data: Record<string, unknown>;
+  started_at: string | null;
+  finished_at: string | null;
+  error_message: string | null;
+  node_executions: NodeExecutionDetail[];
+}
+
+export interface NodeLogsResult {
+  node_execution_id: string;
+  stdout: string;
+  stderr: string;
+}
+
+export interface ArtifactContentResult {
+  id: string;
+  filename: string;
+  mime_type: string;
+  size_bytes: number;
+  content: string | null;
+}
+
+export interface ExecutionStreamEvent {
+  type: string;
+  execution_id?: string;
+  node_id?: string;
+  node_execution_id?: string;
+  status?: string;
+  stream?: "stdout" | "stderr";
+  line?: string;
+  process_id?: number;
+  approval_id?: string;
+  node_name?: string;
+  message?: string;
+  error_message?: string;
+}
