@@ -11,6 +11,10 @@ import {
   Settings,
   Trash2,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import { cn } from "@/lib/utils";
 import type { ProjectSummary } from "@/types/vsp";
 
 interface ProjectSidebarProps {
@@ -27,12 +31,12 @@ interface ProjectSidebarProps {
 }
 
 const WORKSPACE_DIRS = [
-  { name: ".vsp/config.yaml", role: "Project settings" },
-  { name: "skills/", role: "SKILL.md packages" },
-  { name: "pipelines/", role: "Workflow YAML" },
-  { name: "scripts/", role: "Script node files" },
-  { name: "references/", role: "Context docs" },
-  { name: "workspace/executions/", role: "Logs & artifacts" },
+  { name: ".vsp/config.yaml", role: "Settings" },
+  { name: "skills/", role: "Skills" },
+  { name: "pipelines/", role: "Pipelines" },
+  { name: "scripts/", role: "Scripts" },
+  { name: "references/", role: "References" },
+  { name: "workspace/executions/", role: "Runs" },
 ];
 
 export function ProjectSidebar({
@@ -50,113 +54,127 @@ export function ProjectSidebar({
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
 
   return (
-    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-[#252e3f] bg-[#11161f]">
-      <div className="flex items-center justify-between border-b border-[#252e3f] px-3 py-2.5">
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Projects
-        </span>
-        <div className="flex items-center gap-1">
-          <button
+    <aside className="flex h-full w-64 shrink-0 flex-col border-r border-border bg-sidebar">
+      <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+        <span className="text-xs font-medium text-muted-foreground">Projects</span>
+        <div className="flex items-center gap-0.5">
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="New project"
             onClick={onOpenCreate}
-            title="New Project"
-            className="rounded p-1 text-slate-400 hover:bg-[#1b2230] hover:text-slate-100"
           >
-            <FolderPlus className="h-3.5 w-3.5" />
-          </button>
-          <button
+            <FolderPlus aria-hidden="true" />
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Open project folder"
             onClick={onOpenExisting}
-            title="Open Project Folder"
-            className="rounded p-1 text-slate-400 hover:bg-[#1b2230] hover:text-slate-100"
           >
-            <FolderGit2 className="h-3.5 w-3.5" />
-          </button>
-          <button
+            <FolderGit2 aria-hidden="true" />
+          </Button>
+          <Button
             type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label="Import portable project"
             onClick={onOpenImport}
-            title="Import Portable Project"
-            className="rounded p-1 text-slate-400 hover:bg-[#1b2230] hover:text-slate-100"
           >
-            <Import className="h-3.5 w-3.5" />
-          </button>
+            <Import aria-hidden="true" />
+          </Button>
         </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-2">
         {projects.length === 0 ? (
-          <div className="rounded border border-dashed border-[#252e3f] p-3 text-xs text-slate-400">
-            No projects registered yet. Create a new project or import an existing folder.
-          </div>
+          <Empty className="border border-dashed border-border p-4">
+            <EmptyHeader>
+              <EmptyTitle className="text-xs">No projects</EmptyTitle>
+              <EmptyDescription className="text-xs">
+                Create a project or import an existing workspace folder.
+              </EmptyDescription>
+            </EmptyHeader>
+          </Empty>
         ) : (
-          <ul className="space-y-1">
+          <ul className="flex flex-col gap-1">
             {projects.map((project) => {
               const selected = project.id === activeProjectId;
               return (
                 <li key={project.id}>
                   <div
-                    className={`group rounded-md border px-2.5 py-2 transition-colors ${
+                    className={cn(
+                      "rounded-md border px-2.5 py-2 transition-colors",
                       selected
-                        ? "border-sky-500/40 bg-[#17202e]"
-                        : "border-transparent hover:border-[#252e3f] hover:bg-[#151b26]"
-                    }`}
+                        ? "border-primary/60 bg-secondary"
+                        : "border-transparent hover:border-border hover:bg-muted/60",
+                    )}
                   >
                     <button
                       type="button"
                       onClick={() => onSelectProject(project.id)}
-                      className="w-full text-left"
+                      aria-current={selected ? "true" : undefined}
+                      className="flex w-full flex-col gap-0.5 text-left"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`truncate text-xs font-medium ${
-                            selected ? "text-sky-300" : "text-slate-200"
-                          }`}
+                          className={cn(
+                            "truncate text-xs font-medium",
+                            selected ? "text-primary" : "text-foreground",
+                          )}
                         >
                           {project.name}
                         </span>
-                        <span className="shrink-0 rounded bg-[#0e131b] px-1.5 py-0.5 text-[10px] text-slate-400">
+                        <Badge variant="secondary" className="h-4 px-1.5 text-[11px]">
                           {project.skill_count}
-                        </span>
+                        </Badge>
                       </div>
-                      <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
+                      <span className="truncate font-mono text-xs text-muted-foreground">
                         {project.root_path}
-                      </div>
+                      </span>
                     </button>
 
                     {selected ? (
-                      <div className="mt-2 flex items-center gap-1 border-t border-[#252e3f] pt-1.5">
-                        <button
+                      <div className="mt-2 flex items-center gap-1 border-t border-border pt-1.5">
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Rename ${project.name}`}
                           onClick={() => onRenameProject(project)}
-                          title="Rename Project"
-                          className="rounded p-1 text-slate-400 hover:bg-[#212b3d] hover:text-slate-100"
                         >
-                          <Pencil className="h-3 w-3" />
-                        </button>
-                        <button
+                          <Pencil aria-hidden="true" />
+                        </Button>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Settings for ${project.name}`}
                           onClick={() => onOpenSettings(project)}
-                          title="Project Settings"
-                          className="rounded p-1 text-slate-400 hover:bg-[#212b3d] hover:text-slate-100"
                         >
-                          <Settings className="h-3 w-3" />
-                        </button>
-                        <button
+                          <Settings aria-hidden="true" />
+                        </Button>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Re-index ${project.name}`}
                           onClick={() => onReindexProject(project)}
-                          title="Re-index Workspace Files"
-                          className="rounded p-1 text-slate-400 hover:bg-[#212b3d] hover:text-slate-100"
                         >
-                          <RefreshCw className="h-3 w-3" />
-                        </button>
-                        <button
+                          <RefreshCw aria-hidden="true" />
+                        </Button>
+                        <Button
                           type="button"
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label={`Remove ${project.name}`}
                           onClick={() => onRequestDelete(project)}
-                          title="Remove Project"
-                          className="ml-auto rounded p-1 text-slate-400 hover:bg-rose-500/20 hover:text-rose-300"
+                          className="ml-auto text-muted-foreground hover:text-destructive"
                         >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
+                          <Trash2 aria-hidden="true" />
+                        </Button>
                       </div>
                     ) : null}
                   </div>
@@ -168,18 +186,16 @@ export function ProjectSidebar({
       </div>
 
       {activeProject ? (
-        <div className="border-t border-[#252e3f] bg-[#0e131b] p-3">
-          <div className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-            Workspace Layout
-          </div>
-          <ul className="space-y-1">
+        <div className="border-t border-border bg-background/70 p-3">
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Workspace Layout</div>
+          <ul className="flex flex-col gap-1">
             {WORKSPACE_DIRS.map((dir) => (
-              <li key={dir.name} className="flex items-center justify-between text-[11px]">
-                <span className="flex items-center gap-1.5 font-mono text-slate-300">
-                  <Folder className="h-3 w-3 text-slate-500" />
+              <li key={dir.name} className="flex items-center justify-between text-xs">
+                <span className="flex items-center gap-1.5 font-mono text-foreground">
+                  <Folder className="size-3 text-muted-foreground" aria-hidden="true" />
                   {dir.name}
                 </span>
-                <span className="text-[10px] text-slate-500">{dir.role}</span>
+                <span className="text-muted-foreground">{dir.role}</span>
               </li>
             ))}
           </ul>

@@ -28,18 +28,37 @@ def resolve_node_input(
     incoming_edges: list[PipelineEdge],
     upstream_outputs: dict[str, dict[str, Any]],
     pipeline_input: dict[str, Any],
+    all_upstream_outputs: dict[str, dict[str, Any]] | None = None,
+    shared_state: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Resolve effective node input from upstream outputs, edge mappings, and defaults."""
+    """Resolve effective node input from upstream outputs, blackboard nodes/shared, edge mappings, and defaults."""
+    all_nodes = dict(all_upstream_outputs if all_upstream_outputs is not None else upstream_outputs)
+    shared = dict(shared_state or {})
     resolved: dict[str, Any] = {
         "pipeline_input": pipeline_input,
         "upstream": {},
+        "nodes": all_nodes,
+        "shared": shared,
     }
 
     default_input = str(node_config.get("default_input") or "").strip()
     if default_input:
         resolved["default_input"] = default_input
 
+    def _resolve_ref(source_ref: str, default_out: dict[str, Any] | None = None) -> Any:
+        ref = str(source_ref).strip()
+        if ref.startswith("nodes."):
+            return extract_field(all_nodes, ref[6:])
+        if ref.startswith("shared."):
+            return extract_field(shared, ref[7:])
+        if ref.startswith("pipeline_input."):
+            return extract_field(pipeline_input, ref[15:])
+        if default_out is not None:
+            return extract_field(default_out, ref)
+        return extract_field(resolved, ref)
+
     active_upstreams: dict[str, dict[str, Any]] = {}
+    mapped_keys: list[str] = []
     for edge in incoming_edges:
         out = upstream_outputs.get(edge.source_node_id)
         if out is None:
@@ -47,13 +66,34 @@ def resolve_node_input(
         active_upstreams[edge.source_node_id] = out
         if edge.mapping:
             for target_key, source_field in edge.mapping.items():
-                resolved[str(target_key)] = extract_field(out, str(source_field))
+                key = str(target_key)
+                resolved[key] = _resolve_ref(str(source_field), out)
+                mapped_keys.append(key)
+
+    # Selective pull from blackboard via node_config["context_refs"]
+    context_refs = node_config.get("context_refs")
+    if isinstance(context_refs, dict):
+        for target_key, source_ref in context_refs.items():
+            key = str(target_key)
+            resolved[key] = _resolve_ref(str(source_ref))
+            mapped_keys.append(key)
+    elif isinstance(context_refs, list):
+        for item in context_refs:
+            ref_str = str(item).strip()
+            if not ref_str:
+                continue
+            target_key = ref_str.replace(".", "_")
+            resolved[target_key] = _resolve_ref(ref_str)
+            mapped_keys.append(target_key)
+
+    if mapped_keys:
+        resolved["_mapped_keys"] = list(dict.fromkeys(mapped_keys))
 
     resolved["upstream"] = active_upstreams
 
     if len(active_upstreams) == 1:
         sole = next(iter(active_upstreams.values()))
-        for key in ("text", "json", "exit_code", "artifacts", "stdout", "result", "approved"):
+        for key in ("text", "json", "exit_code", "artifacts", "stdout", "result", "approved", "item", "index", "total", "iteration", "history"):
             if key not in resolved and key in sole:
                 resolved[key] = sole[key]
     elif len(active_upstreams) > 1 and "text" not in resolved:

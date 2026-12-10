@@ -9,6 +9,7 @@ import {
   GitFork,
   GitMerge,
   Layers,
+  MessageSquareText,
   ShieldCheck,
 } from "lucide-react";
 import type { FlowNodePayload } from "@/features/pipeline/pipeline-utils";
@@ -18,6 +19,7 @@ const NODE_STYLE: Record<
   Exclude<PipelineNodeType, "group">,
   { badge: string; accent: string; icon: React.ComponentType<{ className?: string }> }
 > = {
+  prompt: { badge: "PROMPT", accent: "border-teal-500/50", icon: MessageSquareText },
   skill: { badge: "SKILL", accent: "border-sky-500/50", icon: Layers },
   agent: { badge: "AGENT", accent: "border-cyan-500/50", icon: Bot },
   script: { badge: "SCRIPT", accent: "border-amber-500/50", icon: FileCode2 },

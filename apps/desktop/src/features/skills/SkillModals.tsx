@@ -1,10 +1,39 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
 import { AlertTriangle, FolderOpen, ShieldAlert } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Field,
+  FieldContent,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { isTauriRuntime, pickLocalDirectory } from "@/lib/api-client";
+import {
+  hasErrors,
+  validateRequired,
+  validateSlugOptional,
+  validateVersionRequired,
+  type FieldErrors,
+} from "@/lib/form-validation";
 import type { SkillImportPreview, SkillTemplate } from "@/types/vsp";
+
+type CreateSkillFieldKey = "name" | "version" | "slug";
 
 export function CreateSkillModal({
   open,
@@ -23,12 +52,14 @@ export function CreateSkillModal({
     slug?: string;
   }) => Promise<void>;
 }) {
+  const uid = useId();
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [version, setVersion] = useState("0.1.0");
   const [templateId, setTemplateId] = useState("blank");
   const [slug, setSlug] = useState("");
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<CreateSkillFieldKey>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -38,29 +69,40 @@ export function CreateSkillModal({
       setVersion("0.1.0");
       setTemplateId(templates[0]?.id ?? "blank");
       setSlug("");
-      setError(null);
+      setFieldErrors({});
+      setSubmitError(null);
     }
   }, [open, templates]);
 
+  const clearFieldError = (key: CreateSkillFieldKey) => {
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) {
-      setError("Skill name is required.");
+    const errors: FieldErrors<CreateSkillFieldKey> = {
+      name: validateRequired(name, "Skill name"),
+      version: validateVersionRequired(version),
+      slug: validateSlugOptional(slug),
+    };
+    if (hasErrors(errors)) {
+      setFieldErrors(errors);
       return;
     }
+
     setSubmitting(true);
-    setError(null);
+    setSubmitError(null);
     try {
       await onCreate({
         name: name.trim(),
         description: description.trim(),
-        version: version.trim() || "0.1.0",
+        version: version.trim(),
         template_id: templateId,
         slug: slug.trim() || undefined,
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create skill.");
+      setSubmitError(err instanceof Error ? err.message : "Failed to create skill.");
     } finally {
       setSubmitting(false);
     }
@@ -73,94 +115,106 @@ export function CreateSkillModal({
       title="Create New Skill"
       subtitle="Creates skills/<slug>/SKILL.md inside the active project."
     >
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">Template</label>
-          <select
-            value={templateId}
-            onChange={(e) => setTemplateId(e.target.value)}
-            className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
-          >
-            {templates.map((tpl) => (
-              <option key={tpl.id} value={tpl.id}>
-                {tpl.label} — {tpl.description}
-              </option>
-            ))}
-          </select>
-        </div>
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+        <FieldGroup className="gap-4">
+          <Field>
+            <FieldLabel htmlFor={`${uid}-tpl`}>Template</FieldLabel>
+            <Select value={templateId} onValueChange={setTemplateId}>
+              <SelectTrigger id={`${uid}-tpl`} className="w-full">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {templates.map((tpl) => (
+                    <SelectItem key={tpl.id} value={tpl.id}>
+                      {tpl.label}: {tpl.description}
+                    </SelectItem>
+                  ))}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
+          </Field>
 
-        <div className="grid grid-cols-3 gap-3">
-          <div className="col-span-2">
-            <label className="mb-1 block text-xs font-medium text-slate-300">Skill Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Security Reviewer"
-              className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <Field data-invalid={Boolean(fieldErrors.name)} className="sm:col-span-2">
+              <FieldLabel htmlFor={`${uid}-name`}>Skill Name</FieldLabel>
+              <Input
+                id={`${uid}-name`}
+                value={name}
+                aria-invalid={Boolean(fieldErrors.name)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clearFieldError("name");
+                }}
+                placeholder="Security Reviewer"
+              />
+              {fieldErrors.name ? <FieldError>{fieldErrors.name}</FieldError> : null}
+            </Field>
+
+            <Field data-invalid={Boolean(fieldErrors.version)}>
+              <FieldLabel htmlFor={`${uid}-version`}>Version</FieldLabel>
+              <Input
+                id={`${uid}-version`}
+                value={version}
+                aria-invalid={Boolean(fieldErrors.version)}
+                onChange={(e) => {
+                  setVersion(e.target.value);
+                  clearFieldError("version");
+                }}
+                className="font-mono text-xs"
+              />
+              {fieldErrors.version ? <FieldError>{fieldErrors.version}</FieldError> : null}
+            </Field>
+          </div>
+
+          <Field data-invalid={Boolean(fieldErrors.slug)}>
+            <FieldLabel htmlFor={`${uid}-slug`}>Folder Slug (optional)</FieldLabel>
+            <Input
+              id={`${uid}-slug`}
+              value={slug}
+              aria-invalid={Boolean(fieldErrors.slug)}
+              onChange={(e) => {
+                setSlug(e.target.value);
+                clearFieldError("slug");
+              }}
+              placeholder="security-reviewer"
+              className="font-mono text-xs"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">Version</label>
-            <input
-              type="text"
-              value={version}
-              onChange={(e) => setVersion(e.target.value)}
-              className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 font-mono text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
+            {fieldErrors.slug ? <FieldError>{fieldErrors.slug}</FieldError> : null}
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor={`${uid}-desc`}>Description</FieldLabel>
+            <Textarea
+              id={`${uid}-desc`}
+              rows={2}
+              value={description}
+              onChange={(e) => setDescription(e.target.value)}
+              placeholder="Reviews diffs for security regressions and unsafe file operations."
             />
-          </div>
-        </div>
+          </Field>
+        </FieldGroup>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">
-            Folder Slug <span className="text-slate-500">(optional)</span>
-          </label>
-          <input
-            type="text"
-            value={slug}
-            onChange={(e) => setSlug(e.target.value)}
-            placeholder="security-reviewer"
-            className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">Description</label>
-          <textarea
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Reviews diffs for security regressions and unsafe file operations."
-            className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
-          />
-        </div>
-
-        {error ? (
-          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-            {error}
-          </div>
+        {submitError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{submitError}</AlertDescription>
+          </Alert>
         ) : null}
 
         <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-[#252e3f] px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#171d28]"
-          >
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-          >
+          </Button>
+          <Button type="submit" disabled={submitting}>
             {submitting ? "Creating..." : "Create Skill"}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
   );
 }
+
+type ImportSkillFieldKey = "sourcePath" | "slug";
 
 export function ImportSkillModal({
   open,
@@ -178,12 +232,14 @@ export function ImportSkillModal({
     confirmed_review: boolean;
   }) => Promise<void>;
 }) {
+  const uid = useId();
   const [sourcePath, setSourcePath] = useState("");
   const [preview, setPreview] = useState<SkillImportPreview | null>(null);
   const [slug, setSlug] = useState("");
   const [overwrite, setOverwrite] = useState(false);
   const [reviewed, setReviewed] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<ImportSkillFieldKey>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -193,29 +249,34 @@ export function ImportSkillModal({
       setSlug("");
       setOverwrite(false);
       setReviewed(false);
-      setError(null);
+      setFieldErrors({});
+      setSubmitError(null);
     }
   }, [open]);
 
   const handleBrowse = async () => {
     const picked = await pickLocalDirectory("Select Skill Folder Containing SKILL.md");
-    if (picked) setSourcePath(picked);
+    if (picked) {
+      setSourcePath(picked);
+      setFieldErrors((prev) => ({ ...prev, sourcePath: undefined }));
+    }
   };
 
   const handleInspect = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!sourcePath.trim()) {
-      setError("Source folder path is required.");
+    const sourceErr = validateRequired(sourcePath, "External skill folder path");
+    if (sourceErr) {
+      setFieldErrors((prev) => ({ ...prev, sourcePath: sourceErr }));
       return;
     }
     setLoading(true);
-    setError(null);
+    setSubmitError(null);
     try {
       const result = await onPreview(sourcePath.trim());
       setPreview(result);
       setSlug(result.slug);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to inspect skill folder.");
+      setSubmitError(err instanceof Error ? err.message : "Failed to inspect skill folder.");
     } finally {
       setLoading(false);
     }
@@ -223,8 +284,14 @@ export function ImportSkillModal({
 
   const handleImport = async () => {
     if (!preview || !reviewed) return;
+    const slugErr = validateSlugOptional(slug);
+    if (slugErr) {
+      setFieldErrors((prev) => ({ ...prev, slug: slugErr }));
+      return;
+    }
+
     setLoading(true);
-    setError(null);
+    setSubmitError(null);
     try {
       await onConfirmImport({
         source_path: preview.source_path,
@@ -234,7 +301,7 @@ export function ImportSkillModal({
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to import skill.");
+      setSubmitError(err instanceof Error ? err.message : "Failed to import skill.");
     } finally {
       setLoading(false);
     }
@@ -246,139 +313,134 @@ export function ImportSkillModal({
       onClose={onClose}
       title="Import External Skill"
       subtitle="Review external SKILL.md instructions and bundled files before importing."
-      maxWidthClass="max-w-2xl"
+      maxWidthClass="sm:max-w-2xl"
     >
       {!preview ? (
-        <form onSubmit={handleInspect} className="space-y-3.5">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
-              External Skill Folder
-            </label>
+        <form onSubmit={handleInspect} noValidate className="flex flex-col gap-4">
+          <Field data-invalid={Boolean(fieldErrors.sourcePath)}>
+            <FieldLabel htmlFor={`${uid}-source`}>External Skill Folder</FieldLabel>
             <div className="flex gap-2">
-              <input
-                type="text"
+              <Input
+                id={`${uid}-source`}
                 value={sourcePath}
-                onChange={(e) => setSourcePath(e.target.value)}
-                placeholder="E:\\Downloads\\my-skill"
-                className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
+                aria-invalid={Boolean(fieldErrors.sourcePath)}
+                onChange={(e) => {
+                  setSourcePath(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, sourcePath: undefined }));
+                }}
+                placeholder="E:\Downloads\my-skill"
+                className="font-mono text-xs"
               />
               {isTauriRuntime() ? (
-                <button
-                  type="button"
-                  onClick={handleBrowse}
-                  className="flex shrink-0 items-center gap-1.5 rounded border border-[#344158] bg-[#171d28] px-3 py-2 text-xs font-medium text-slate-200 hover:bg-[#1f2736]"
-                >
-                  <FolderOpen className="h-3.5 w-3.5" />
+                <Button type="button" variant="outline" onClick={handleBrowse}>
+                  <FolderOpen data-icon="inline-start" aria-hidden="true" />
                   Browse
-                </button>
+                </Button>
               ) : null}
             </div>
-          </div>
+            {fieldErrors.sourcePath ? <FieldError>{fieldErrors.sourcePath}</FieldError> : null}
+          </Field>
 
-          {error ? (
-            <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              {error}
-            </div>
+          {submitError ? (
+            <Alert variant="destructive">
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
           ) : null}
 
           <div className="flex justify-end gap-2 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="rounded border border-[#252e3f] px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#171d28]"
-            >
+            <Button type="button" variant="outline" onClick={onClose}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={loading}
-              className="rounded bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-            >
+            </Button>
+            <Button type="submit" disabled={loading}>
               {loading ? "Inspecting..." : "Inspect Before Import"}
-            </button>
+            </Button>
           </div>
         </form>
       ) : (
-        <div className="space-y-4">
-          <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-            <div className="flex items-center gap-1.5 font-semibold">
-              <ShieldAlert className="h-4 w-4 shrink-0" />
-              Security Review
-            </div>
-            <ul className="mt-1.5 list-disc space-y-1 pl-4">
-              {preview.security_warnings.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
-            {preview.extra_files.length > 0 ? (
-              <div className="mt-2 rounded bg-[#0b0e14] p-2 font-mono text-[11px] text-slate-300">
-                Extra files: {preview.extra_files.join(", ")}
-              </div>
-            ) : null}
-          </div>
+        <div className="flex flex-col gap-4">
+          <Alert>
+            <ShieldAlert aria-hidden="true" />
+            <AlertTitle>Security Review</AlertTitle>
+            <AlertDescription className="flex flex-col gap-2">
+              <ul className="list-disc pl-4">
+                {preview.security_warnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+              {preview.extra_files.length > 0 ? (
+                <div className="rounded border border-border bg-background p-2 font-mono text-xs text-foreground">
+                  Extra files: {preview.extra_files.join(", ")}
+                </div>
+              ) : null}
+            </AlertDescription>
+          </Alert>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">Target Slug</label>
-              <input
-                type="text"
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field data-invalid={Boolean(fieldErrors.slug)}>
+              <FieldLabel htmlFor={`${uid}-import-slug`}>Target Slug</FieldLabel>
+              <Input
+                id={`${uid}-import-slug`}
                 value={slug}
-                onChange={(e) => setSlug(e.target.value)}
-                className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+                aria-invalid={Boolean(fieldErrors.slug)}
+                onChange={(e) => {
+                  setSlug(e.target.value);
+                  setFieldErrors((prev) => ({ ...prev, slug: undefined }));
+                }}
+                className="font-mono text-xs"
               />
-            </div>
-            <div className="flex items-end pb-1">
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={overwrite}
-                  onChange={(e) => setOverwrite(e.target.checked)}
-                  className="accent-sky-500"
-                />
-                Overwrite if folder already exists
-              </label>
-            </div>
+              {fieldErrors.slug ? <FieldError>{fieldErrors.slug}</FieldError> : null}
+            </Field>
+
+            <Field orientation="horizontal" className="items-end pb-1.5">
+              <Checkbox
+                id={`${uid}-overwrite`}
+                checked={overwrite}
+                onCheckedChange={(checked) => setOverwrite(checked === true)}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor={`${uid}-overwrite`} className="text-xs font-normal">
+                  Overwrite if folder already exists
+                </FieldLabel>
+              </FieldContent>
+            </Field>
           </div>
 
-          <div>
-            <div className="mb-1 text-xs font-medium text-slate-300">Raw SKILL.md Contents</div>
-            <pre className="max-h-56 overflow-auto rounded border border-[#252e3f] bg-[#0b0e14] p-3 font-mono text-[11px] text-slate-200">
+          <Field>
+            <FieldLabel htmlFor={`${uid}-raw`}>Raw SKILL.md Contents</FieldLabel>
+            <pre
+              id={`${uid}-raw`}
+              className="max-h-56 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-xs text-foreground"
+            >
               {preview.raw_markdown}
             </pre>
-          </div>
+          </Field>
 
-          <label className="flex cursor-pointer items-center gap-2 rounded border border-[#252e3f] bg-[#0e131b] p-3 text-xs text-slate-200">
-            <input
-              type="checkbox"
+          <Field orientation="horizontal" className="rounded-md border border-border p-3">
+            <Checkbox
+              id={`${uid}-reviewed`}
               checked={reviewed}
-              onChange={(e) => setReviewed(e.target.checked)}
-              className="accent-sky-500"
+              onCheckedChange={(checked) => setReviewed(checked === true)}
             />
-            I have reviewed these skill instructions and bundled files.
-          </label>
+            <FieldContent>
+              <FieldLabel htmlFor={`${uid}-reviewed`} className="text-xs font-normal">
+                I have reviewed these skill instructions and bundled files.
+              </FieldLabel>
+            </FieldContent>
+          </Field>
 
-          {error ? (
-            <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              {error}
-            </div>
+          {submitError ? (
+            <Alert variant="destructive">
+              <AlertDescription>{submitError}</AlertDescription>
+            </Alert>
           ) : null}
 
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setPreview(null)}
-              className="rounded border border-[#252e3f] px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#171d28]"
-            >
+            <Button type="button" variant="outline" onClick={() => setPreview(null)}>
               Back
-            </button>
-            <button
-              type="button"
-              disabled={!reviewed || loading}
-              onClick={handleImport}
-              className="rounded bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
-            >
+            </Button>
+            <Button type="button" disabled={!reviewed || loading} onClick={handleImport}>
               {loading ? "Importing..." : "Confirm & Import Skill"}
-            </button>
+            </Button>
           </div>
         </div>
       )}
@@ -418,48 +480,39 @@ export function DeleteSkillModal({
       title="Delete Skill"
       subtitle={`Deletes skills/${skillName} and removes it from the project index.`}
     >
-      <div className="space-y-3.5">
+      <div className="flex flex-col gap-4">
         {referencedPipelines.length > 0 ? (
-          <div className="rounded border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200">
-            <div className="flex items-center gap-1.5 font-semibold">
-              <AlertTriangle className="h-4 w-4 shrink-0" />
-              Skill Still Used by Pipeline(s)
-            </div>
-            <p className="mt-1">
-              Deleting <strong>{skillName}</strong> may break nodes in:
-            </p>
-            <ul className="mt-1 list-disc pl-4 font-mono text-[11px]">
-              {referencedPipelines.map((p) => (
-                <li key={p}>{p}</li>
-              ))}
-            </ul>
-          </div>
+          <Alert variant="destructive">
+            <AlertTriangle aria-hidden="true" />
+            <AlertTitle>Skill Still Used by Pipeline(s)</AlertTitle>
+            <AlertDescription className="flex flex-col gap-1">
+              <span>
+                Deleting <strong>{skillName}</strong> may break nodes in:
+              </span>
+              <ul className="list-disc pl-4 font-mono text-xs">
+                {referencedPipelines.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+            </AlertDescription>
+          </Alert>
         ) : (
-          <p className="text-xs text-slate-300">
+          <p className="text-xs text-muted-foreground">
             Are you sure you want to permanently delete <strong>{skillName}</strong> from disk?
           </p>
         )}
 
         <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-[#252e3f] px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#171d28]"
-          >
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="button"
-            disabled={submitting}
-            onClick={handleConfirm}
-            className="rounded bg-rose-600 px-4 py-1.5 text-xs font-semibold text-white hover:bg-rose-500 disabled:opacity-50"
-          >
+          </Button>
+          <Button type="button" variant="destructive" disabled={submitting} onClick={handleConfirm}>
             {submitting
               ? "Deleting..."
               : referencedPipelines.length > 0
                 ? "Delete Anyway"
                 : "Delete Skill"}
-          </button>
+          </Button>
         </div>
       </div>
     </Modal>

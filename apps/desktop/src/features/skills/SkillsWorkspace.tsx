@@ -17,6 +17,17 @@ import {
   Trash2,
 } from "lucide-react";
 import { parseSkillMarkdown, serializeSkillDocument } from "@/lib/skill-document";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 import { SkillMarkdownEditor } from "@/features/skills/SkillMarkdownEditor";
 import { SkillPreview } from "@/features/skills/SkillPreview";
 import {
@@ -180,14 +191,16 @@ export function SkillsWorkspace({
 
   if (!project) {
     return (
-      <div className="flex h-full items-center justify-center p-8 text-center">
-        <div className="max-w-md space-y-2 rounded-lg border border-[#252e3f] bg-[#11161f] p-6">
-          <h3 className="text-sm font-semibold text-slate-100">No Active Project</h3>
-          <p className="text-xs leading-relaxed text-slate-400">
-            Create a new project, open an existing local workspace, or import a portable project
-            folder to manage <code>SKILL.md</code> files.
-          </p>
-        </div>
+      <div className="flex h-full flex-1 items-center justify-center p-8">
+        <Empty className="max-w-md border border-border bg-card">
+          <EmptyHeader>
+            <EmptyTitle>No Active Project</EmptyTitle>
+            <EmptyDescription>
+              Create a new project, open an existing local workspace, or import a portable project
+              folder to manage <code>SKILL.md</code> files.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
     );
   }
@@ -195,55 +208,54 @@ export function SkillsWorkspace({
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">
       {/* Skill list rail */}
-      <div className="flex w-72 shrink-0 flex-col border-r border-[#252e3f] bg-[#0e131b]">
-        <div className="flex items-center justify-between border-b border-[#252e3f] px-3 py-2.5">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="flex w-72 shrink-0 flex-col border-r border-border bg-sidebar">
+        <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+          <span className="text-xs font-medium text-muted-foreground">
             Skills ({skills.length})
           </span>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setCreateOpen(true)}
-              title="New Skill from Template"
-              className="flex items-center gap-1 rounded bg-sky-500/15 px-2 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25"
-            >
-              <FilePlus2 className="h-3.5 w-3.5" />
+          <div className="flex items-center gap-1.5">
+            <Button type="button" variant="secondary" size="xs" onClick={() => setCreateOpen(true)}>
+              <FilePlus2 data-icon="inline-start" aria-hidden="true" />
               New
-            </button>
-            <button
-              type="button"
-              onClick={() => setImportOpen(true)}
-              title="Import Skill Folder"
-              className="flex items-center gap-1 rounded border border-[#252e3f] bg-[#151b26] px-2 py-1 text-[11px] font-medium text-slate-300 hover:bg-[#1b2230]"
-            >
-              <Import className="h-3.5 w-3.5" />
+            </Button>
+            <Button type="button" variant="outline" size="xs" onClick={() => setImportOpen(true)}>
+              <Import data-icon="inline-start" aria-hidden="true" />
               Import
-            </button>
+            </Button>
           </div>
         </div>
 
-        <div className="border-b border-[#252e3f] p-2.5">
+        <div className="border-b border-border p-2.5">
           <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-slate-500" />
-            <input
+            <Search
+              className="pointer-events-none absolute left-2.5 top-2 size-3.5 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
               type="text"
+              aria-label="Search skills"
               value={searchQuery}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Search name, description, content..."
-              className="w-full rounded border border-[#252e3f] bg-[#0b0e14] py-1.5 pl-8 pr-2.5 text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
+              className="h-8 pl-8 text-xs"
             />
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2">
           {skills.length === 0 ? (
-            <div className="rounded border border-dashed border-[#252e3f] p-3 text-xs text-slate-400">
-              {searchQuery
-                ? "No skills match your search query."
-                : "No skills in this project yet. Click New to create one from a template."}
-            </div>
+            <Empty className="border border-dashed border-border p-4">
+              <EmptyHeader>
+                <EmptyTitle className="text-xs">No matching skills</EmptyTitle>
+                <EmptyDescription className="text-xs">
+                  {searchQuery
+                    ? "No skills match your search query."
+                    : "No skills in this project yet. Click New to create one from a template."}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
-            <ul className="space-y-1">
+            <ul className="flex flex-col gap-1">
               {skills.map((skill) => {
                 const active = selectedSkill?.id === skill.id;
                 return (
@@ -251,32 +263,41 @@ export function SkillsWorkspace({
                     <button
                       type="button"
                       onClick={() => onSelectSkill(skill.id)}
-                      className={`w-full rounded-md border px-2.5 py-2 text-left transition-colors ${
+                      aria-current={active ? "true" : undefined}
+                      className={cn(
+                        "flex w-full flex-col gap-1 rounded-md border px-2.5 py-2 text-left transition-colors",
                         active
-                          ? "border-sky-500/40 bg-[#17202e]"
-                          : "border-transparent hover:border-[#252e3f] hover:bg-[#141a24]"
-                      }`}
+                          ? "border-primary/60 bg-secondary text-foreground"
+                          : "border-transparent text-foreground hover:border-border hover:bg-muted/60",
+                      )}
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span
-                          className={`truncate text-xs font-medium ${
-                            active ? "text-sky-300" : "text-slate-200"
-                          }`}
+                          className={cn(
+                            "truncate text-xs font-medium",
+                            active ? "text-primary" : "text-foreground",
+                          )}
                         >
                           {skill.name}
                         </span>
                         <span className="flex shrink-0 items-center gap-1">
                           {skill.valid ? (
-                            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                            <CheckCircle2
+                              className="size-3.5 text-emerald-400"
+                              aria-label="Valid skill"
+                            />
                           ) : (
-                            <AlertCircle className="h-3.5 w-3.5 text-amber-400" />
+                            <AlertCircle
+                              className="size-3.5 text-amber-400"
+                              aria-label="Validation warning"
+                            />
                           )}
                         </span>
                       </div>
-                      <p className="mt-0.5 line-clamp-2 text-[11px] text-slate-400">
+                      <p className="line-clamp-2 text-xs text-muted-foreground">
                         {skill.description || "No description"}
                       </p>
-                      <div className="mt-1 flex items-center justify-between font-mono text-[10px] text-slate-500">
+                      <div className="flex items-center justify-between font-mono text-xs text-muted-foreground">
                         <span>{skill.slug}</span>
                         <span>v{skill.version}</span>
                       </div>
@@ -290,12 +311,12 @@ export function SkillsWorkspace({
       </div>
 
       {/* Center editor pane */}
-      <div className="flex min-w-0 flex-1 flex-col bg-[#0b0e14]">
+      <div className="flex min-w-0 flex-1 flex-col bg-background">
         {selectedSkill && parsedModel ? (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#252e3f] bg-[#11161f] px-4 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-card px-4 py-2">
               <div className="flex items-center gap-2">
-                <div className="inline-flex rounded-md border border-[#252e3f] bg-[#0b0e14] p-0.5">
+                <div className="inline-flex rounded-md border border-border bg-background p-0.5">
                   {(
                     [
                       { id: "visual", label: "Visual", icon: LayoutTemplate },
@@ -304,78 +325,79 @@ export function SkillsWorkspace({
                       { id: "preview", label: "Preview", icon: Eye },
                     ] as const
                   ).map(({ id, label, icon: Icon }) => (
-                    <button
+                    <Button
                       key={id}
                       type="button"
+                      variant={editorMode === id ? "secondary" : "ghost"}
+                      size="xs"
                       onClick={() => setEditorMode(id)}
-                      className={`flex items-center gap-1.5 rounded px-2.5 py-1 text-xs font-medium transition-colors ${
-                        editorMode === id
-                          ? "bg-[#1b2434] text-sky-300"
-                          : "text-slate-400 hover:text-slate-200"
-                      }`}
+                      className={editorMode === id ? "text-primary" : "text-muted-foreground"}
                     >
-                      <Icon className="h-3.5 w-3.5" />
+                      <Icon data-icon="inline-start" aria-hidden="true" />
                       {label}
-                    </button>
+                    </Button>
                   ))}
                 </div>
 
-                {isDirty ? (
-                  <span className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] text-amber-300">
-                    Unsaved changes
+                {isDirty ? <Badge variant="outline">Unsaved changes</Badge> : null}
+                {saveMessage ? (
+                  <span role="status" className="text-xs text-emerald-400">
+                    {saveMessage}
                   </span>
                 ) : null}
-                {saveMessage ? (
-                  <span className="text-[11px] text-emerald-400">{saveMessage}</span>
-                ) : null}
                 {saveError ? (
-                  <span className="text-[11px] text-rose-400">{saveError}</span>
+                  <span role="alert" className="text-xs text-destructive">
+                    {saveError}
+                  </span>
                 ) : null}
               </div>
 
               <div className="flex items-center gap-1.5">
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="xs"
                   disabled={!onTestSkill || providers.length === 0}
                   onClick={() => setTestOpen(true)}
-                  title="Test skill in isolation using a configured CLI provider"
-                  className="flex items-center gap-1.5 rounded border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 disabled:cursor-not-allowed disabled:border-[#252e3f] disabled:bg-[#151b26] disabled:text-slate-500"
                 >
-                  <FlaskConical className="h-3.5 w-3.5" />
+                  <FlaskConical data-icon="inline-start" aria-hidden="true" />
                   Test Skill
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  aria-label="Reload skill from disk"
                   onClick={() => void onReloadSkill(selectedSkill.id)}
-                  title="Reload from disk"
-                  className="rounded border border-[#252e3f] bg-[#151b26] p-1.5 text-slate-300 hover:bg-[#1c2433]"
                 >
-                  <RefreshCw className="h-3.5 w-3.5" />
-                </button>
-                <button
+                  <RefreshCw aria-hidden="true" />
+                </Button>
+                <Button
                   type="button"
+                  size="xs"
                   onClick={() => void handleSave()}
                   disabled={!isDirty || saving}
-                  className="flex items-center gap-1.5 rounded bg-sky-500 px-3 py-1 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-40"
                 >
-                  <Save className="h-3.5 w-3.5" />
+                  <Save data-icon="inline-start" aria-hidden="true" />
                   {saving ? "Saving..." : "Save"}
-                </button>
-                <button
+                </Button>
+                <Button
                   type="button"
+                  variant="outline"
+                  size="icon-xs"
+                  aria-label="Delete skill"
                   onClick={() => void handleRequestDelete()}
-                  title="Delete Skill"
-                  className="rounded border border-[#252e3f] bg-[#151b26] p-1.5 text-slate-400 hover:border-rose-500/40 hover:bg-rose-500/15 hover:text-rose-300"
+                  className="text-muted-foreground hover:text-destructive"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
-                </button>
+                  <Trash2 aria-hidden="true" />
+                </Button>
               </div>
             </div>
 
             {!parsedModel.validation.valid ? (
-              <div className="border-b border-rose-500/30 bg-rose-500/10 px-4 py-1.5 text-xs text-rose-200">
+              <div className="border-b border-destructive/40 bg-destructive/10 px-4 py-1.5 text-xs text-destructive">
                 <strong>Validation Error:</strong>{" "}
-                {parsedModel.validation.errors.map((e) => e.message).join(" • ")}
+                {parsedModel.validation.errors.map((e) => e.message).join(" · ")}
               </div>
             ) : null}
 
@@ -392,7 +414,7 @@ export function SkillsWorkspace({
               ) : null}
               {editorMode === "preview" ? <SkillPreview model={parsedModel} /> : null}
               {editorMode === "split" ? (
-                <div className="grid h-full grid-cols-2 divide-x divide-[#252e3f]">
+                <div className="grid h-full grid-cols-2 divide-x divide-border">
                   <SkillMarkdownEditor value={draftRaw} onChange={setDraftRaw} />
                   <SkillPreview model={parsedModel} />
                 </div>
@@ -400,30 +422,24 @@ export function SkillsWorkspace({
             </div>
           </>
         ) : (
-          <div className="flex h-full items-center justify-center p-8 text-center">
-            <div className="max-w-sm space-y-3">
-              <p className="text-sm font-medium text-slate-200">Select or Create a Skill</p>
-              <p className="text-xs leading-relaxed text-slate-400">
-                Choose a <code>SKILL.md</code> package from the list or create one from a starter
-                template to edit instructions visually or in raw Markdown.
-              </p>
-              <div className="flex justify-center gap-2 pt-1">
-                <button
-                  type="button"
-                  onClick={() => setCreateOpen(true)}
-                  className="rounded bg-sky-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-                >
+          <div className="flex h-full items-center justify-center p-8">
+            <Empty className="max-w-sm">
+              <EmptyHeader>
+                <EmptyTitle>Select or Create a Skill</EmptyTitle>
+                <EmptyDescription>
+                  Choose a <code>SKILL.md</code> package from the list or create one from a starter
+                  template to edit instructions visually or in raw Markdown.
+                </EmptyDescription>
+              </EmptyHeader>
+              <EmptyContent className="flex-row justify-center">
+                <Button type="button" onClick={() => setCreateOpen(true)}>
                   New Skill
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImportOpen(true)}
-                  className="rounded border border-[#252e3f] bg-[#151b26] px-3.5 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#1c2433]"
-                >
+                </Button>
+                <Button type="button" variant="outline" onClick={() => setImportOpen(true)}>
                   Import Folder
-                </button>
-              </div>
-            </div>
+                </Button>
+              </EmptyContent>
+            </Empty>
           </div>
         )}
       </div>

@@ -154,3 +154,30 @@ def test_provider_crud_detect_test_logs_and_isolated_skill_test(client) -> None:
     assert len(logs.json()) >= 2
     kinds = {entry["kind"] for entry in logs.json()}
     assert {"provider_test", "skill_test"}.issubset(kinds)
+
+    # Update Antigravity model and effort, then clear back to CLI default (null)
+    agy_updated = test_client.put(
+        f"/api/v1/projects/{pid}/providers/global-antigravity",
+        headers=headers,
+        json={
+            "scope": "project",
+            "model": "gemini-4-neon-high",
+            "effort": "xhigh",
+        },
+    )
+    assert agy_updated.status_code == 200, agy_updated.text
+    assert agy_updated.json()["model"] == "gemini-4-neon-high"
+    assert agy_updated.json()["effort"] == "xhigh"
+
+    agy_cleared = test_client.put(
+        f"/api/v1/projects/{pid}/providers/global-antigravity",
+        headers=headers,
+        json={
+            "scope": "project",
+            "model": None,
+            "effort": None,
+        },
+    )
+    assert agy_cleared.status_code == 200, agy_cleared.text
+    assert agy_cleared.json()["model"] is None
+    assert agy_cleared.json()["effort"] is None

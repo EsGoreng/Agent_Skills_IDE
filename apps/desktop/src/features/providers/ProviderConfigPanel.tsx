@@ -1,8 +1,54 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { CheckCircle2, Play, RotateCcw, Save, Shield, Terminal, XCircle } from "lucide-react";
+import React, { useEffect, useId, useState } from "react";
+import { CheckCircle2, Play, RotateCcw, Save, XCircle } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  ANTIGRAVITY_EFFORT_OPTIONS,
+  ANTIGRAVITY_MODEL_OPTIONS,
+  isPresetAntigravityModel,
+  KIRO_EFFORT_OPTIONS,
+  SENTINEL_CLI_DEFAULT,
+  SENTINEL_CUSTOM_MODEL,
+} from "@/features/providers/antigravity-options";
+import {
+  hasErrors,
+  validateRequired,
+  validateTimeoutSeconds,
+  type FieldErrors,
+} from "@/lib/form-validation";
+import { cn } from "@/lib/utils";
 import type {
+  EffortLevel,
   OutputFormat,
   PermissionProfile,
   ProviderInfo,
@@ -10,25 +56,25 @@ import type {
   ProviderTestResult,
 } from "@/types/vsp";
 
+export interface ProviderConfigSavePayload {
+  scope: "global" | "project";
+  name: string;
+  executable: string;
+  enabled: boolean;
+  permission_profile: PermissionProfile;
+  timeout_seconds: number;
+  working_dir: string | null;
+  default_args: string[];
+  model: string | null;
+  effort: EffortLevel | null;
+  args_template: string[];
+  use_stdin: boolean;
+}
+
 interface ProviderConfigPanelProps {
   provider: ProviderInfo;
   logs: ProviderLogEntry[];
-  onSaveConfig: (
-    providerId: string,
-    payload: {
-      scope: "global" | "project";
-      name: string;
-      executable: string;
-      enabled: boolean;
-      permission_profile: PermissionProfile;
-      timeout_seconds: number;
-      working_dir: string | null;
-      default_args: string[];
-      model: string | null;
-      args_template: string[];
-      use_stdin: boolean;
-    },
-  ) => Promise<void>;
+  onSaveConfig: (providerId: string, payload: ProviderConfigSavePayload) => Promise<void>;
   onResetOverride: (providerId: string) => Promise<void>;
   onCheckStatus: (providerId: string) => Promise<void>;
   onTestProvider: (
@@ -51,6 +97,8 @@ const CAPABILITY_LABELS: { key: keyof ProviderInfo["capabilities"]; label: strin
   { key: "stdin_prompt", label: "Stdin Prompt" },
 ];
 
+type ConfigFieldKey = "name" | "timeoutSeconds" | "customModel" | "argsTemplate" | "testPrompt";
+
 export function ProviderConfigPanel({
   provider,
   logs,
@@ -59,6 +107,12 @@ export function ProviderConfigPanel({
   onCheckStatus,
   onTestProvider,
 }: ProviderConfigPanelProps) {
+  const uid = useId();
+  const isAntigravity = provider.adapter_type === "antigravity";
+  const supportsEffort =
+    provider.adapter_type === "antigravity" || provider.adapter_type === "kiro";
+  const effortOptions = isAntigravity ? ANTIGRAVITY_EFFORT_OPTIONS : KIRO_EFFORT_OPTIONS;
+
   const [scope, setScope] = useState<"global" | "project">(
     provider.scope === "global" ? "global" : "project",
   );
@@ -68,13 +122,21 @@ export function ProviderConfigPanel({
   const [permissionProfile, setPermissionProfile] = useState<PermissionProfile>(
     provider.permission_profile,
   );
-  const [timeoutSeconds, setTimeoutSeconds] = useState(provider.timeout_seconds);
+  const [timeoutSeconds, setTimeoutSeconds] = useState(String(provider.timeout_seconds));
   const [workingDir, setWorkingDir] = useState(provider.working_dir ?? "");
   const [defaultArgsText, setDefaultArgsText] = useState(provider.default_args.join("\n"));
+
   const [model, setModel] = useState(provider.model ?? "");
+  const [modelChoice, setModelChoice] = useState<string>(() => {
+    if (!provider.model) return SENTINEL_CLI_DEFAULT;
+    return isPresetAntigravityModel(provider.model) ? provider.model : SENTINEL_CUSTOM_MODEL;
+  });
+  const [effort, setEffort] = useState<string>(provider.effort ?? SENTINEL_CLI_DEFAULT);
+
   const [argsTemplateText, setArgsTemplateText] = useState(provider.args_template.join("\n"));
   const [useStdin, setUseStdin] = useState(provider.use_stdin);
 
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<ConfigFieldKey>>({});
   const [saving, setSaving] = useState(false);
   const [checking, setChecking] = useState(false);
   const [testing, setTesting] = useState(false);
@@ -91,20 +153,68 @@ export function ProviderConfigPanel({
     setExecutable(provider.executable);
     setEnabled(provider.enabled);
     setPermissionProfile(provider.permission_profile);
-    setTimeoutSeconds(provider.timeout_seconds);
+    setTimeoutSeconds(String(provider.timeout_seconds));
     setWorkingDir(provider.working_dir ?? "");
     setDefaultArgsText(provider.default_args.join("\n"));
     setModel(provider.model ?? "");
+    setModelChoice(
+      !provider.model
+        ? SENTINEL_CLI_DEFAULT
+        : isPresetAntigravityModel(provider.model)
+          ? provider.model
+          : SENTINEL_CUSTOM_MODEL,
+    );
+    setEffort(provider.effort ?? SENTINEL_CLI_DEFAULT);
     setArgsTemplateText(provider.args_template.join("\n"));
     setUseStdin(provider.use_stdin);
+    setFieldErrors({});
     setTestResult(null);
     setActiveLog(null);
     setFeedback(null);
     setError(null);
   }, [provider]);
 
+  const clearFieldError = (key: ConfigFieldKey) => {
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
+  };
+
+  const resolvedModelValue = (): string | null => {
+    if (isAntigravity) {
+      if (modelChoice === SENTINEL_CLI_DEFAULT) return null;
+      if (modelChoice === SENTINEL_CUSTOM_MODEL) return model.trim() || null;
+      return modelChoice;
+    }
+    return model.trim() || null;
+  };
+
+  const resolvedEffortValue = (): EffortLevel | null => {
+    if (!supportsEffort || effort === SENTINEL_CLI_DEFAULT) return null;
+    return effort as EffortLevel;
+  };
+
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
+    const nextErrors: FieldErrors<ConfigFieldKey> = {
+      name:
+        provider.scope === "project_custom"
+          ? validateRequired(name, "Display name")
+          : undefined,
+      timeoutSeconds: validateTimeoutSeconds(timeoutSeconds),
+      customModel:
+        isAntigravity && modelChoice === SENTINEL_CUSTOM_MODEL
+          ? validateRequired(model, "Custom model ID")
+          : undefined,
+      argsTemplate:
+        provider.adapter_type === "generic" && !useStdin && !argsTemplateText.trim()
+          ? "Provide argument tokens or enable stdin prompt delivery."
+          : undefined,
+    };
+
+    if (hasErrors(nextErrors)) {
+      setFieldErrors((prev) => ({ ...prev, ...nextErrors }));
+      return;
+    }
+
     setSaving(true);
     setError(null);
     setFeedback(null);
@@ -115,13 +225,14 @@ export function ProviderConfigPanel({
         executable: executable.trim(),
         enabled,
         permission_profile: permissionProfile,
-        timeout_seconds: Number(timeoutSeconds) || 120,
+        timeout_seconds: Number(timeoutSeconds),
         working_dir: workingDir.trim() || null,
         default_args: defaultArgsText
           .split(/\r?\n/)
           .map((s) => s.trim())
           .filter(Boolean),
-        model: model.trim() || null,
+        model: resolvedModelValue(),
+        effort: resolvedEffortValue(),
         args_template: argsTemplateText
           .split(/\r?\n/)
           .map((s) => s.trim())
@@ -150,14 +261,24 @@ export function ProviderConfigPanel({
   };
 
   const handleRunTest = async () => {
-    if (!testPrompt.trim()) return;
+    const promptError = validateRequired(testPrompt, "Test prompt");
+    const timeoutError = validateTimeoutSeconds(timeoutSeconds);
+    if (promptError || timeoutError) {
+      setFieldErrors((prev) => ({
+        ...prev,
+        testPrompt: promptError,
+        timeoutSeconds: timeoutError,
+      }));
+      return;
+    }
+
     setTesting(true);
     setError(null);
     try {
       const res = await onTestProvider(provider.id, {
         prompt: testPrompt.trim(),
         permission_profile: permissionProfile,
-        timeout_seconds: Number(timeoutSeconds) || 120,
+        timeout_seconds: Number(timeoutSeconds),
         output_format: "text",
       });
       setTestResult(res);
@@ -170,87 +291,88 @@ export function ProviderConfigPanel({
   };
 
   const inspectedLog = activeLog ?? logs[0] ?? null;
+  const supportedCaps = CAPABILITY_LABELS.filter(({ key }) => provider.capabilities[key]);
 
   return (
-    <div className="flex h-full flex-col overflow-y-auto p-5">
-      <div className="mx-auto w-full max-w-4xl space-y-5">
+    <div className="flex h-full flex-col overflow-y-auto px-6 py-6">
+      <div className="mx-auto flex w-full max-w-4xl flex-col gap-8">
         {/* Provider Header & Status */}
-        <section className="rounded-lg border border-[#252e3f] bg-[#11161f] p-4">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h2 className="text-base font-semibold text-slate-100">{provider.name}</h2>
-                <span className="rounded border border-[#344158] bg-[#171d28] px-2 py-0.5 font-mono text-[11px] text-slate-300">
+        <section className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-start justify-between gap-4">
+            <div className="flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-semibold text-foreground">{provider.name}</h2>
+                <Badge variant="outline" className="font-mono text-xs">
                   {provider.adapter_type}
-                </span>
-                <span className="rounded border border-sky-500/30 bg-sky-500/10 px-2 py-0.5 text-[11px] text-sky-300">
+                </Badge>
+                <Badge variant="secondary">
                   {provider.scope === "global"
-                    ? "Global Config"
+                    ? "Global"
                     : provider.scope === "project_override"
-                      ? "Project Override"
-                      : "Project Custom"}
-                </span>
+                      ? "Project override"
+                      : "Project custom"}
+                </Badge>
                 {provider.optional ? (
-                  <span className="rounded border border-[#252e3f] bg-[#0e131b] px-2 py-0.5 text-[11px] text-slate-400">
-                    Optional
-                  </span>
+                  <span className="text-xs text-muted-foreground">Optional</span>
                 ) : null}
               </div>
-              <p className="mt-1 font-mono text-xs text-slate-400">
+              <p className="font-mono text-xs text-muted-foreground">
                 {provider.status.executable_path ?? "Executable not detected on PATH"}
               </p>
             </div>
 
             <div className="flex items-center gap-2">
               {provider.scope === "project_override" ? (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => void onResetOverride(provider.id)}
-                  className="flex items-center gap-1.5 rounded border border-[#252e3f] bg-[#151b26] px-2.5 py-1.5 text-xs text-slate-300 hover:bg-[#1c2433]"
                 >
-                  <RotateCcw className="h-3.5 w-3.5" />
+                  <RotateCcw data-icon="inline-start" aria-hidden="true" />
                   Revert to Global
-                </button>
+                </Button>
               ) : null}
-              <button
+              <Button
                 type="button"
+                variant="outline"
+                size="sm"
                 disabled={checking}
                 onClick={() => void handleCheck()}
-                className="rounded border border-[#344158] bg-[#171d28] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#1f2736] disabled:opacity-50"
               >
                 {checking ? "Checking..." : "Check Version & Auth"}
-              </button>
+              </Button>
             </div>
           </div>
 
-          <div className="mt-4 grid grid-cols-1 gap-3 border-t border-[#252e3f] pt-3 sm:grid-cols-3">
-            <div className="rounded border border-[#252e3f] bg-[#0e131b] p-2.5 text-xs">
-              <div className="text-slate-400">Installation</div>
-              <div className="mt-1 flex items-center gap-1.5 font-medium text-slate-100">
+          <div className="grid grid-cols-1 gap-4 border-y border-border py-3 sm:grid-cols-3">
+            <div className="flex flex-col gap-1 text-xs">
+              <span className="text-muted-foreground">Installation</span>
+              <span className="flex items-center gap-1.5 font-medium text-foreground">
                 {provider.status.installed ? (
                   <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-emerald-400" />
+                    <CheckCircle2 className="size-3.5 text-emerald-400" aria-hidden="true" />
                     <span>Detected ({provider.status.source})</span>
                   </>
                 ) : (
                   <>
-                    <XCircle className="h-3.5 w-3.5 text-amber-400" />
-                    <span>Not Detected</span>
+                    <XCircle className="size-3.5 text-amber-400" aria-hidden="true" />
+                    <span>Not detected</span>
                   </>
                 )}
-              </div>
+              </span>
             </div>
 
-            <div className="rounded border border-[#252e3f] bg-[#0e131b] p-2.5 text-xs">
-              <div className="text-slate-400">CLI Version</div>
-              <div className="mt-1 truncate font-mono text-slate-200">
+            <div className="flex flex-col gap-1 text-xs">
+              <span className="text-muted-foreground">CLI Version</span>
+              <span className="truncate font-mono text-foreground">
                 {provider.status.version ?? "Unknown"}
-              </div>
+              </span>
             </div>
 
-            <div className="rounded border border-[#252e3f] bg-[#0e131b] p-2.5 text-xs">
-              <div className="text-slate-400">Authentication</div>
-              <div className="mt-1 truncate text-slate-200">
+            <div className="flex flex-col gap-1 text-xs">
+              <span className="text-muted-foreground">Authentication</span>
+              <span className="truncate text-foreground">
                 {!provider.status.auth_supported
                   ? "Managed by CLI"
                   : provider.status.authenticated === true
@@ -258,268 +380,396 @@ export function ProviderConfigPanel({
                     : provider.status.authenticated === false
                       ? provider.status.auth_details || "Not authenticated"
                       : "Unchecked"}
-              </div>
+              </span>
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap gap-1.5">
-            {CAPABILITY_LABELS.map(({ key, label }) => {
-              const supported = provider.capabilities[key];
-              return (
-                <span
-                  key={key}
-                  className={`rounded border px-2 py-0.5 text-[11px] ${
-                    supported
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-300"
-                      : "border-[#252e3f] bg-[#0e131b] text-slate-500"
-                  }`}
-                >
-                  {label}
-                </span>
-              );
-            })}
-          </div>
+          {supportedCaps.length > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Capabilities:{" "}
+              <span className="text-foreground">
+                {supportedCaps.map((c) => c.label).join(" · ")}
+              </span>
+            </p>
+          ) : null}
         </section>
 
         {/* Configuration Form */}
-        <form
-          onSubmit={(e) => void handleSave(e)}
-          className="space-y-4 rounded-lg border border-[#252e3f] bg-[#11161f] p-4"
-        >
-          <div className="flex items-center justify-between">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-              Execution & Permission Settings
+        <form onSubmit={(e) => void handleSave(e)} noValidate className="flex flex-col gap-5">
+          <div className="flex items-center justify-between gap-4">
+            <h3 className="text-sm font-medium text-foreground">
+              Execution &amp; Permission Settings
             </h3>
-            <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-200">
-              <input
-                type="checkbox"
+
+            <Field orientation="horizontal" className="w-auto">
+              <Checkbox
+                id={`${uid}-enabled`}
                 checked={enabled}
-                onChange={(e) => setEnabled(e.target.checked)}
-                className="accent-sky-500"
+                onCheckedChange={(checked) => setEnabled(checked === true)}
               />
-              Enabled
-            </label>
+              <FieldLabel htmlFor={`${uid}-enabled`} className="text-xs font-medium">
+                Enabled
+              </FieldLabel>
+            </Field>
           </div>
 
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div className="sm:col-span-2">
-              <label className="mb-1 block text-xs font-medium text-slate-300">
-                Executable Path Override
-              </label>
-              <input
-                type="text"
-                value={executable}
-                onChange={(e) => setExecutable(e.target.value)}
-                placeholder="Auto-detected if blank"
-                className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
-              />
+          <FieldGroup className="gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+              <Field className="sm:col-span-2">
+                <FieldLabel htmlFor={`${uid}-exec`}>Executable Path Override</FieldLabel>
+                <Input
+                  id={`${uid}-exec`}
+                  value={executable}
+                  onChange={(e) => setExecutable(e.target.value)}
+                  placeholder="Auto-detected if blank"
+                  className="font-mono text-xs"
+                />
+                <FieldDescription className="text-xs">
+                  Leave empty to resolve the CLI from PATH or default install paths.
+                </FieldDescription>
+              </Field>
+
+              {provider.scope !== "project_custom" ? (
+                <Field>
+                  <FieldLabel htmlFor={`${uid}-scope`}>Save Scope</FieldLabel>
+                  <Select
+                    value={scope}
+                    onValueChange={(value) => setScope(value as "global" | "project")}
+                  >
+                    <SelectTrigger id={`${uid}-scope`} className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value="project">Project Override</SelectItem>
+                        <SelectItem value="global">Global Settings</SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                </Field>
+              ) : (
+                <Field data-invalid={Boolean(fieldErrors.name)}>
+                  <FieldLabel htmlFor={`${uid}-name`}>Display Name</FieldLabel>
+                  <Input
+                    id={`${uid}-name`}
+                    value={name}
+                    aria-invalid={Boolean(fieldErrors.name)}
+                    onChange={(e) => {
+                      setName(e.target.value);
+                      clearFieldError("name");
+                    }}
+                  />
+                  {fieldErrors.name ? <FieldError>{fieldErrors.name}</FieldError> : null}
+                </Field>
+              )}
             </div>
 
-            {provider.scope !== "project_custom" ? (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">Save Scope</label>
-                <select
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value as "global" | "project")}
-                  className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor={`${uid}-perm`}>Permission Profile</FieldLabel>
+                <Select
+                  value={permissionProfile}
+                  onValueChange={(value) => setPermissionProfile(value as PermissionProfile)}
                 >
-                  <option value="project">Project Override</option>
-                  <option value="global">Global Settings</option>
-                </select>
-              </div>
-            ) : (
-              <div>
-                <label className="mb-1 block text-xs font-medium text-slate-300">Display Name</label>
-                <input
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+                  <SelectTrigger id={`${uid}-perm`} className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="read-only">read-only (Safest)</SelectItem>
+                      <SelectItem value="workspace-write">workspace-write</SelectItem>
+                      <SelectItem value="full-access">full-access</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <Field data-invalid={Boolean(fieldErrors.timeoutSeconds)}>
+                <FieldLabel htmlFor={`${uid}-timeout`}>Timeout (seconds)</FieldLabel>
+                <Input
+                  id={`${uid}-timeout`}
+                  type="number"
+                  min={5}
+                  max={3600}
+                  value={timeoutSeconds}
+                  aria-invalid={Boolean(fieldErrors.timeoutSeconds)}
+                  onChange={(e) => {
+                    setTimeoutSeconds(e.target.value);
+                    clearFieldError("timeoutSeconds");
+                  }}
                 />
-              </div>
-            )}
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-300">
-                <Shield className="h-3.5 w-3.5 text-sky-400" />
-                Permission Profile
-              </label>
-              <select
-                value={permissionProfile}
-                onChange={(e) => setPermissionProfile(e.target.value as PermissionProfile)}
-                className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-              >
-                <option value="read-only">read-only (Safest)</option>
-                <option value="workspace-write">workspace-write</option>
-                <option value="full-access">full-access</option>
-              </select>
+                {fieldErrors.timeoutSeconds ? (
+                  <FieldError>{fieldErrors.timeoutSeconds}</FieldError>
+                ) : (
+                  <FieldDescription className="text-xs">Allowed range: 5 to 3600s.</FieldDescription>
+                )}
+              </Field>
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
-                Timeout (seconds)
-              </label>
-              <input
-                type="number"
-                min={5}
-                max={3600}
-                value={timeoutSeconds}
-                onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
-                className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-              />
+            {/* Model and Reasoning Effort row */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {isAntigravity ? (
+                <Field data-invalid={Boolean(fieldErrors.customModel)}>
+                  <FieldLabel htmlFor={`${uid}-model`}>Model</FieldLabel>
+                  <Select
+                    value={modelChoice}
+                    onValueChange={(value) => {
+                      setModelChoice(value);
+                      if (value !== SENTINEL_CUSTOM_MODEL) {
+                        clearFieldError("customModel");
+                        setModel(value === SENTINEL_CLI_DEFAULT ? "" : value);
+                      }
+                    }}
+                  >
+                    <SelectTrigger
+                      id={`${uid}-model`}
+                      aria-invalid={Boolean(fieldErrors.customModel)}
+                      className="w-full"
+                    >
+                      <SelectValue placeholder="Select Antigravity model" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectLabel>Default</SelectLabel>
+                        <SelectItem value={SENTINEL_CLI_DEFAULT}>CLI default</SelectItem>
+                      </SelectGroup>
+                      <SelectGroup>
+                        <SelectLabel>Antigravity CLI Models</SelectLabel>
+                        {ANTIGRAVITY_MODEL_OPTIONS.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                        <SelectItem value={SENTINEL_CUSTOM_MODEL}>Custom model ID...</SelectItem>
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  {modelChoice === SENTINEL_CUSTOM_MODEL ? (
+                    <Input
+                      id={`${uid}-model-custom`}
+                      aria-label="Custom model ID"
+                      aria-invalid={Boolean(fieldErrors.customModel)}
+                      value={model}
+                      onChange={(e) => {
+                        setModel(e.target.value);
+                        clearFieldError("customModel");
+                      }}
+                      placeholder="gemini-4-neon-high"
+                      className="mt-1 font-mono text-xs"
+                    />
+                  ) : null}
+                  {fieldErrors.customModel ? (
+                    <FieldError>{fieldErrors.customModel}</FieldError>
+                  ) : (
+                    <FieldDescription className="text-xs">
+                      Passed as --model when invoking agy.
+                    </FieldDescription>
+                  )}
+                </Field>
+              ) : (
+                <Field>
+                  <FieldLabel htmlFor={`${uid}-model`}>Model (optional)</FieldLabel>
+                  <Input
+                    id={`${uid}-model`}
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    placeholder="CLI default"
+                    className="font-mono text-xs"
+                  />
+                  <FieldDescription className="text-xs">
+                    Leave blank to use the CLI default model.
+                  </FieldDescription>
+                </Field>
+              )}
+
+              {supportsEffort ? (
+                <Field>
+                  <FieldLabel htmlFor={`${uid}-effort`}>Reasoning Effort</FieldLabel>
+                  <Select value={effort} onValueChange={setEffort}>
+                    <SelectTrigger id={`${uid}-effort`} className="w-full">
+                      <SelectValue placeholder="CLI default" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectGroup>
+                        <SelectItem value={SENTINEL_CLI_DEFAULT}>CLI default</SelectItem>
+                        {effortOptions.map((opt) => (
+                          <SelectItem key={opt.value} value={opt.value}>
+                            {opt.label}
+                          </SelectItem>
+                        ))}
+                      </SelectGroup>
+                    </SelectContent>
+                  </Select>
+                  <FieldDescription className="text-xs">
+                    Passed as --effort when starting the session.
+                  </FieldDescription>
+                </Field>
+              ) : null}
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
-                Model <span className="text-slate-500">(optional)</span>
-              </label>
-              <input
-                type="text"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                placeholder="CLI default"
-                className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
-                Working Directory <span className="text-slate-500">(relative to project root)</span>
-              </label>
-              <input
-                type="text"
-                value={workingDir}
-                onChange={(e) => setWorkingDir(e.target.value)}
-                placeholder="Project root"
-                className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-medium text-slate-300">
-                Extra Arguments <span className="text-slate-500">(one per line)</span>
-              </label>
-              <textarea
-                rows={2}
-                value={defaultArgsText}
-                onChange={(e) => setDefaultArgsText(e.target.value)}
-                placeholder="--verbose"
-                className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {provider.adapter_type === "generic" ? (
-            <div className="space-y-2 rounded border border-[#252e3f] bg-[#0e131b] p-3">
-              <label className="block text-xs font-medium text-slate-300">
-                Generic Args Template <span className="text-slate-500">(one per line)</span>
-              </label>
-              <textarea
-                rows={2}
-                value={argsTemplateText}
-                onChange={(e) => setArgsTemplateText(e.target.value)}
-                className="w-full rounded border border-[#252e3f] bg-[#0b0e14] px-3 py-1.5 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-              />
-              <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-                <input
-                  type="checkbox"
-                  checked={useStdin}
-                  onChange={(e) => setUseStdin(e.target.checked)}
-                  className="accent-sky-500"
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field>
+                <FieldLabel htmlFor={`${uid}-workdir`}>Working Directory</FieldLabel>
+                <Input
+                  id={`${uid}-workdir`}
+                  value={workingDir}
+                  onChange={(e) => setWorkingDir(e.target.value)}
+                  placeholder="Project root"
+                  className="font-mono text-xs"
                 />
-                Send prompt on stdin
-              </label>
+                <FieldDescription className="text-xs">
+                  Relative to the project root folder.
+                </FieldDescription>
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor={`${uid}-extra-args`}>Extra Arguments</FieldLabel>
+                <Textarea
+                  id={`${uid}-extra-args`}
+                  rows={2}
+                  value={defaultArgsText}
+                  onChange={(e) => setDefaultArgsText(e.target.value)}
+                  placeholder="--verbose"
+                  className="font-mono text-xs"
+                />
+                <FieldDescription className="text-xs">One CLI argument per line.</FieldDescription>
+              </Field>
             </div>
-          ) : null}
+
+            {provider.adapter_type === "generic" ? (
+              <FieldGroup className="gap-3 rounded-lg border border-border bg-card p-3.5">
+                <Field data-invalid={Boolean(fieldErrors.argsTemplate)}>
+                  <FieldLabel htmlFor={`${uid}-args-tpl`}>Generic Args Template</FieldLabel>
+                  <Textarea
+                    id={`${uid}-args-tpl`}
+                    rows={2}
+                    value={argsTemplateText}
+                    aria-invalid={Boolean(fieldErrors.argsTemplate)}
+                    onChange={(e) => {
+                      setArgsTemplateText(e.target.value);
+                      clearFieldError("argsTemplate");
+                    }}
+                    className="font-mono text-xs"
+                  />
+                  {fieldErrors.argsTemplate ? (
+                    <FieldError>{fieldErrors.argsTemplate}</FieldError>
+                  ) : (
+                    <FieldDescription className="text-xs">
+                      One argument per line. Use {"{prompt}"} when stdin is off.
+                    </FieldDescription>
+                  )}
+                </Field>
+
+                <Field orientation="horizontal">
+                  <Checkbox
+                    id={`${uid}-stdin`}
+                    checked={useStdin}
+                    onCheckedChange={(checked) => {
+                      setUseStdin(checked === true);
+                      clearFieldError("argsTemplate");
+                    }}
+                  />
+                  <FieldContent>
+                    <FieldLabel htmlFor={`${uid}-stdin`} className="text-xs font-medium">
+                      Send prompt on stdin
+                    </FieldLabel>
+                  </FieldContent>
+                </Field>
+              </FieldGroup>
+            ) : null}
+          </FieldGroup>
 
           {error ? (
-            <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-              {error}
-            </div>
+            <Alert variant="destructive">
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
           ) : null}
 
           <div className="flex items-center justify-end gap-3">
-            {feedback ? <span className="text-xs text-emerald-400">{feedback}</span> : null}
-            <button
-              type="submit"
-              disabled={saving}
-              className="flex items-center gap-1.5 rounded bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-            >
-              <Save className="h-3.5 w-3.5" />
+            {feedback ? (
+              <span role="status" className="text-xs text-emerald-400">
+                {feedback}
+              </span>
+            ) : null}
+            <Button type="submit" disabled={saving}>
+              <Save data-icon="inline-start" aria-hidden="true" />
               {saving ? "Saving..." : "Save Provider Settings"}
-            </button>
+            </Button>
           </div>
         </form>
 
+        <Separator />
+
         {/* Test Provider (FR-04.9) */}
-        <section className="space-y-3 rounded-lg border border-[#252e3f] bg-[#11161f] p-4">
-          <div className="flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-slate-400">
-              <Terminal className="h-3.5 w-3.5" />
-              Test Provider Command
-            </h3>
-            <span className="text-[11px] text-slate-400">
-              Permission: <strong className="text-slate-200">{permissionProfile}</strong>
+        <section className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-foreground">Test Provider Command</h3>
+            <span className="text-xs text-muted-foreground">
+              Permission: <span className="text-foreground">{permissionProfile}</span>
             </span>
           </div>
 
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={testPrompt}
-              onChange={(e) => setTestPrompt(e.target.value)}
-              placeholder="Prompt to send to this CLI..."
-              className="flex-1 rounded border border-[#252e3f] bg-[#0e131b] px-3 py-1.5 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-            />
-            <button
-              type="button"
-              disabled={testing || !provider.enabled}
-              onClick={() => void handleRunTest()}
-              className="flex items-center gap-1.5 rounded bg-emerald-500 px-3.5 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
-            >
-              <Play className="h-3.5 w-3.5" />
-              {testing ? "Running..." : "Run Test Prompt"}
-            </button>
-          </div>
+          <Field data-invalid={Boolean(fieldErrors.testPrompt)}>
+            <FieldLabel htmlFor={`${uid}-test-prompt`} className="sr-only">
+              Test prompt
+            </FieldLabel>
+            <div className="flex gap-2">
+              <Input
+                id={`${uid}-test-prompt`}
+                value={testPrompt}
+                aria-invalid={Boolean(fieldErrors.testPrompt)}
+                onChange={(e) => {
+                  setTestPrompt(e.target.value);
+                  clearFieldError("testPrompt");
+                }}
+                placeholder="Prompt to send to this CLI..."
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={testing || !provider.enabled}
+                onClick={() => void handleRunTest()}
+              >
+                <Play data-icon="inline-start" aria-hidden="true" />
+                {testing ? "Running..." : "Run Test Prompt"}
+              </Button>
+            </div>
+            {fieldErrors.testPrompt ? <FieldError>{fieldErrors.testPrompt}</FieldError> : null}
+          </Field>
 
           {testResult ? (
-            <div
-              className={`rounded border p-3 text-xs ${
-                testResult.success
-                  ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-100"
-                  : "border-rose-500/40 bg-rose-500/10 text-rose-200"
-              }`}
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px]">
-                <span>
-                  exit_code={testResult.exit_code} • {testResult.duration_ms}ms
-                  {testResult.timed_out ? " • TIMED OUT" : ""}
+            <Alert variant={testResult.success ? "default" : "destructive"}>
+              <AlertDescription className="flex w-full flex-col gap-2">
+                <span className="font-mono text-xs text-foreground">
+                  exit_code={testResult.exit_code} · {testResult.duration_ms}ms
+                  {testResult.timed_out ? " · TIMED OUT" : ""}
                 </span>
-              </div>
-              <pre className="mt-2 max-h-40 overflow-auto rounded bg-[#0b0e14] p-2.5 font-mono text-[11px] text-slate-200">
-                {testResult.parsed_text || "(no output)"}
-              </pre>
-            </div>
+                <pre className="max-h-40 overflow-auto rounded-md border border-border bg-background p-2.5 font-mono text-xs text-foreground">
+                  {testResult.parsed_text || "(no output)"}
+                </pre>
+              </AlertDescription>
+            </Alert>
           ) : null}
         </section>
 
+        <Separator />
+
         {/* Execution Logs (FR-04.10) */}
-        <section className="space-y-3 rounded-lg border border-[#252e3f] bg-[#11161f] p-4">
-          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Execution Logs ({logs.length})
-          </h3>
+        <section className="flex flex-col gap-3">
+          <h3 className="text-sm font-medium text-foreground">Execution Logs ({logs.length})</h3>
 
           {logs.length === 0 ? (
-            <div className="rounded border border-dashed border-[#252e3f] p-4 text-xs text-slate-400">
-              No execution logs recorded for this provider yet.
-            </div>
+            <Empty className="border border-dashed border-border py-8">
+              <EmptyHeader>
+                <EmptyTitle className="text-sm">No execution logs yet</EmptyTitle>
+                <EmptyDescription className="text-xs">
+                  Run a provider test prompt or execute a skill to inspect CLI output here.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           ) : (
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
-              <ul className="space-y-1 lg:col-span-1">
+              <ul className="flex flex-col gap-1.5 lg:col-span-1">
                 {logs.map((entry) => {
                   const selected = inspectedLog?.id === entry.id;
                   return (
@@ -527,29 +777,32 @@ export function ProviderConfigPanel({
                       <button
                         type="button"
                         onClick={() => setActiveLog(entry)}
-                        className={`w-full rounded border px-2.5 py-2 text-left text-xs ${
+                        aria-current={selected ? "true" : undefined}
+                        className={cn(
+                          "flex w-full flex-col gap-1 rounded-md border px-3 py-2 text-left text-xs transition-colors",
                           selected
-                            ? "border-sky-500/40 bg-[#17202e]"
-                            : "border-[#252e3f] bg-[#0e131b] hover:bg-[#151c28]"
-                        }`}
+                            ? "border-primary bg-secondary text-foreground"
+                            : "border-border bg-card text-foreground hover:bg-muted",
+                        )}
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="font-medium text-slate-200">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-medium">
                             {entry.kind === "skill_test"
                               ? `Skill: ${entry.skill_name ?? "unknown"}`
                               : "Provider Test"}
                           </span>
                           <span
-                            className={`font-mono text-[10px] ${
-                              entry.exit_code === 0 ? "text-emerald-400" : "text-rose-400"
-                            }`}
+                            className={cn(
+                              "font-mono text-xs",
+                              entry.exit_code === 0 ? "text-emerald-400" : "text-destructive",
+                            )}
                           >
                             exit {entry.exit_code}
                           </span>
                         </div>
-                        <div className="mt-0.5 font-mono text-[10px] text-slate-500">
-                          {entry.duration_ms}ms • {new Date(entry.created_at).toLocaleTimeString()}
-                        </div>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {entry.duration_ms}ms · {new Date(entry.created_at).toLocaleTimeString()}
+                        </span>
                       </button>
                     </li>
                   );
@@ -557,23 +810,19 @@ export function ProviderConfigPanel({
               </ul>
 
               {inspectedLog ? (
-                <div className="space-y-2 rounded border border-[#252e3f] bg-[#0b0e14] p-3 text-xs lg:col-span-2">
-                  <div className="break-all font-mono text-[11px] text-slate-400">
+                <div className="flex flex-col gap-3 rounded-md border border-border bg-card p-3.5 text-xs lg:col-span-2">
+                  <div className="break-all font-mono text-xs text-muted-foreground">
                     $ {inspectedLog.command_preview}
                   </div>
-                  <div>
-                    <div className="mb-1 text-[10px] font-semibold uppercase text-slate-400">
-                      stdout
-                    </div>
-                    <pre className="max-h-36 overflow-auto rounded bg-[#11161f] p-2 font-mono text-[11px] text-slate-200">
+                  <div className="flex flex-col gap-1">
+                    <span className="font-medium text-muted-foreground">stdout</span>
+                    <pre className="max-h-36 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs text-foreground">
                       {inspectedLog.stdout || "(empty)"}
                     </pre>
                   </div>
-                  <div>
-                    <div className="mb-1 text-[10px] font-semibold uppercase text-slate-400">
-                      stderr
-                    </div>
-                    <pre className="max-h-28 overflow-auto rounded bg-[#11161f] p-2 font-mono text-[11px] text-rose-300">
+                  <div className="flex flex-col gap-1">
+                    <span className="font-medium text-muted-foreground">stderr</span>
+                    <pre className="max-h-28 overflow-auto rounded border border-border bg-background p-2.5 font-mono text-xs text-destructive">
                       {inspectedLog.stderr || "(empty)"}
                     </pre>
                   </div>

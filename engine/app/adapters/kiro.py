@@ -80,6 +80,8 @@ class KiroAdapter(BaseProviderAdapter):
             argv.extend(["--output-format", "stream-json"])
         if request.model:
             argv.extend(["--model", request.model])
+        if request.effort and request.effort != "none":
+            argv.extend(["--effort", request.effort])
         if request.session_id:
             argv.extend(["--resume-id", request.session_id])
         if request.extra_args:

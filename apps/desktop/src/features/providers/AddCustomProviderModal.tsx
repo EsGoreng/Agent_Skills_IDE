@@ -1,8 +1,37 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useId, useState } from "react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Field,
+  FieldContent,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/Modal";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  hasErrors,
+  validateRequired,
+  validateTimeoutSeconds,
+  type FieldErrors,
+} from "@/lib/form-validation";
 import type { PermissionProfile } from "@/types/vsp";
+
+type CustomProviderFieldKey = "name" | "executable" | "timeoutSeconds" | "argsTemplate";
 
 export function AddCustomProviderModal({
   open,
@@ -21,14 +50,16 @@ export function AddCustomProviderModal({
     use_stdin: boolean;
   }) => Promise<void>;
 }) {
+  const uid = useId();
   const [name, setName] = useState("");
   const [executable, setExecutable] = useState("");
   const [scope, setScope] = useState<"global" | "project">("project");
   const [permissionProfile, setPermissionProfile] = useState<PermissionProfile>("read-only");
-  const [timeoutSeconds, setTimeoutSeconds] = useState(120);
+  const [timeoutSeconds, setTimeoutSeconds] = useState("120");
   const [argsTemplate, setArgsTemplate] = useState("{prompt}");
   const [useStdin, setUseStdin] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<CustomProviderFieldKey>>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -37,21 +68,36 @@ export function AddCustomProviderModal({
       setExecutable("");
       setScope("project");
       setPermissionProfile("read-only");
-      setTimeoutSeconds(120);
+      setTimeoutSeconds("120");
       setArgsTemplate("{prompt}");
       setUseStdin(false);
-      setError(null);
+      setFieldErrors({});
+      setSubmitError(null);
     }
   }, [open]);
 
+  const clearFieldError = (key: CustomProviderFieldKey) => {
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !executable.trim()) {
-      setError("Provider name and executable path are required.");
+    const errors: FieldErrors<CustomProviderFieldKey> = {
+      name: validateRequired(name, "Provider name"),
+      executable: validateRequired(executable, "Executable path"),
+      timeoutSeconds: validateTimeoutSeconds(timeoutSeconds),
+      argsTemplate:
+        !useStdin && !argsTemplate.trim()
+          ? "Provide argument tokens or enable stdin prompt delivery."
+          : undefined,
+    };
+    if (hasErrors(errors)) {
+      setFieldErrors(errors);
       return;
     }
+
     setSubmitting(true);
-    setError(null);
+    setSubmitError(null);
     try {
       const parsedArgs = argsTemplate
         .split(/\r?\n/)
@@ -62,13 +108,13 @@ export function AddCustomProviderModal({
         name: name.trim(),
         executable: executable.trim(),
         permission_profile: permissionProfile,
-        timeout_seconds: Number(timeoutSeconds) || 120,
+        timeout_seconds: Number(timeoutSeconds),
         args_template: parsedArgs,
         use_stdin: useStdin,
       });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create custom provider.");
+      setSubmitError(err instanceof Error ? err.message : "Failed to create custom provider.");
     } finally {
       setSubmitting(false);
     }
@@ -79,120 +125,152 @@ export function AddCustomProviderModal({
       open={open}
       onClose={onClose}
       title="Add Custom CLI Provider"
-      subtitle="Registers a generic CLI adapter with explicit argument array and permission label."
+      subtitle="Registers a generic CLI adapter with explicit argument tokens and permission level."
     >
-      <form onSubmit={handleSubmit} className="space-y-3.5">
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">Provider Name</label>
-            <input
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Local Agent Runner"
-              className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-sm text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-4">
+        <FieldGroup className="gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field data-invalid={Boolean(fieldErrors.name)}>
+              <FieldLabel htmlFor={`${uid}-name`}>Provider Name</FieldLabel>
+              <Input
+                id={`${uid}-name`}
+                value={name}
+                aria-invalid={Boolean(fieldErrors.name)}
+                onChange={(e) => {
+                  setName(e.target.value);
+                  clearFieldError("name");
+                }}
+                placeholder="Local Agent Runner"
+              />
+              {fieldErrors.name ? <FieldError>{fieldErrors.name}</FieldError> : null}
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor={`${uid}-scope`}>Scope</FieldLabel>
+              <Select
+                value={scope}
+                onValueChange={(value) => setScope(value as "global" | "project")}
+              >
+                <SelectTrigger id={`${uid}-scope`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="project">Project Only</SelectItem>
+                    <SelectItem value="global">Global (All Projects)</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+          </div>
+
+          <Field data-invalid={Boolean(fieldErrors.executable)}>
+            <FieldLabel htmlFor={`${uid}-exec`}>Executable Path or Command</FieldLabel>
+            <Input
+              id={`${uid}-exec`}
+              value={executable}
+              aria-invalid={Boolean(fieldErrors.executable)}
+              onChange={(e) => {
+                setExecutable(e.target.value);
+                clearFieldError("executable");
+              }}
+              placeholder="C:\Tools\my-agent.exe"
+              className="font-mono text-xs"
             />
-          </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">Scope</label>
-            <select
-              value={scope}
-              onChange={(e) => setScope(e.target.value as "global" | "project")}
-              className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
-            >
-              <option value="project">Project Only</option>
-              <option value="global">Global (All Projects)</option>
-            </select>
-          </div>
-        </div>
+            {fieldErrors.executable ? <FieldError>{fieldErrors.executable}</FieldError> : null}
+          </Field>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">
-            Executable Path or Command
-          </label>
-          <input
-            type="text"
-            value={executable}
-            onChange={(e) => setExecutable(e.target.value)}
-            placeholder="C:\\Tools\\my-agent.exe"
-            className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
-          />
-        </div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field>
+              <FieldLabel htmlFor={`${uid}-perm`}>Permission Profile</FieldLabel>
+              <Select
+                value={permissionProfile}
+                onValueChange={(value) => setPermissionProfile(value as PermissionProfile)}
+              >
+                <SelectTrigger id={`${uid}-perm`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="read-only">read-only</SelectItem>
+                    <SelectItem value="workspace-write">workspace-write</SelectItem>
+                    <SelectItem value="full-access">full-access</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
 
-        <div className="grid grid-cols-2 gap-3">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
-              Permission Profile
-            </label>
-            <select
-              value={permissionProfile}
-              onChange={(e) => setPermissionProfile(e.target.value as PermissionProfile)}
-              className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-            >
-              <option value="read-only">read-only</option>
-              <option value="workspace-write">workspace-write</option>
-              <option value="full-access">full-access</option>
-            </select>
+            <Field data-invalid={Boolean(fieldErrors.timeoutSeconds)}>
+              <FieldLabel htmlFor={`${uid}-timeout`}>Timeout (seconds)</FieldLabel>
+              <Input
+                id={`${uid}-timeout`}
+                type="number"
+                min={5}
+                max={3600}
+                value={timeoutSeconds}
+                aria-invalid={Boolean(fieldErrors.timeoutSeconds)}
+                onChange={(e) => {
+                  setTimeoutSeconds(e.target.value);
+                  clearFieldError("timeoutSeconds");
+                }}
+              />
+              {fieldErrors.timeoutSeconds ? (
+                <FieldError>{fieldErrors.timeoutSeconds}</FieldError>
+              ) : null}
+            </Field>
           </div>
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
-              Timeout (seconds)
-            </label>
-            <input
-              type="number"
-              min={5}
-              max={3600}
-              value={timeoutSeconds}
-              onChange={(e) => setTimeoutSeconds(Number(e.target.value))}
-              className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
+
+          <Field data-invalid={Boolean(fieldErrors.argsTemplate)}>
+            <FieldLabel htmlFor={`${uid}-args`}>Arguments Template</FieldLabel>
+            <Textarea
+              id={`${uid}-args`}
+              rows={3}
+              value={argsTemplate}
+              aria-invalid={Boolean(fieldErrors.argsTemplate)}
+              onChange={(e) => {
+                setArgsTemplate(e.target.value);
+                clearFieldError("argsTemplate");
+              }}
+              placeholder={"run\n--prompt\n{prompt}"}
+              className="font-mono text-xs"
             />
-          </div>
-        </div>
+            {fieldErrors.argsTemplate ? (
+              <FieldError>{fieldErrors.argsTemplate}</FieldError>
+            ) : (
+              <FieldDescription className="text-xs">One argument per line.</FieldDescription>
+            )}
+          </Field>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">
-            Arguments Template <span className="text-slate-500">(one argument per line)</span>
-          </label>
-          <textarea
-            rows={3}
-            value={argsTemplate}
-            onChange={(e) => setArgsTemplate(e.target.value)}
-            placeholder={"run\n--prompt\n{prompt}"}
-            className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 font-mono text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-          />
-        </div>
+          <Field orientation="horizontal">
+            <Checkbox
+              id={`${uid}-stdin`}
+              checked={useStdin}
+              onCheckedChange={(checked) => {
+                setUseStdin(checked === true);
+                clearFieldError("argsTemplate");
+              }}
+            />
+            <FieldContent>
+              <FieldLabel htmlFor={`${uid}-stdin`} className="text-xs font-normal">
+                Deliver prompt via standard input (stdin) instead of argument placeholder
+              </FieldLabel>
+            </FieldContent>
+          </Field>
+        </FieldGroup>
 
-        <label className="flex cursor-pointer items-center gap-2 text-xs text-slate-300">
-          <input
-            type="checkbox"
-            checked={useStdin}
-            onChange={(e) => setUseStdin(e.target.checked)}
-            className="accent-sky-500"
-          />
-          Deliver prompt via standard input (stdin) instead of argument placeholder
-        </label>
-
-        {error ? (
-          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-            {error}
-          </div>
+        {submitError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{submitError}</AlertDescription>
+          </Alert>
         ) : null}
 
         <div className="flex justify-end gap-2 pt-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-[#252e3f] px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#171d28]"
-          >
+          <Button type="button" variant="outline" onClick={onClose}>
             Cancel
-          </button>
-          <button
-            type="submit"
-            disabled={submitting}
-            className="rounded bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400 disabled:opacity-50"
-          >
+          </Button>
+          <Button type="submit" disabled={submitting}>
             {submitting ? "Adding..." : "Add Provider"}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>

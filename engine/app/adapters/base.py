@@ -14,6 +14,7 @@ from typing import Any, Literal
 
 PermissionProfile = Literal["read-only", "workspace-write", "full-access"]
 OutputFormat = Literal["text", "json", "stream-json"]
+EffortLevel = Literal["none", "low", "medium", "high", "xhigh", "max"]
 
 
 @dataclass(frozen=True)
@@ -57,6 +58,7 @@ class ExecutionRequest:
     permission_profile: PermissionProfile = "read-only"
     extra_args: list[str] = field(default_factory=list)
     model: str | None = None
+    effort: EffortLevel | None = None
     output_format: OutputFormat = "text"
     session_id: str | None = None
     config: dict[str, Any] = field(default_factory=dict)

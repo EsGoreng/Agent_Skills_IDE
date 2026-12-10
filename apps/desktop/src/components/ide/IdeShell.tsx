@@ -12,6 +12,22 @@ import {
   TerminalSquare,
 } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { validateRequired } from "@/lib/form-validation";
 import {
   CreateProjectModal,
   DeleteProjectModal,
@@ -86,6 +102,7 @@ export function IdeShell() {
   const [deleteTarget, setDeleteTarget] = useState<ProjectSummary | null>(null);
   const [renameTarget, setRenameTarget] = useState<ProjectSummary | null>(null);
   const [renameInput, setRenameInput] = useState("");
+  const [renameError, setRenameError] = useState<string | undefined>(undefined);
   const [bannerMessage, setBannerMessage] = useState<string | null>(null);
 
   const activeProject = projects.find((p) => p.id === activeProjectId) ?? null;
@@ -279,82 +296,89 @@ export function IdeShell() {
   };
 
   return (
-    <div className="flex h-screen w-screen flex-col overflow-hidden bg-[#0b0e14] text-slate-100">
+    <div className="flex h-screen w-screen flex-col overflow-hidden bg-background text-foreground">
       {/* Top IDE Header */}
-      <header className="flex h-12 shrink-0 items-center justify-between border-b border-[#252e3f] bg-[#11161f] px-4">
+      <header className="flex h-12 shrink-0 items-center justify-between border-b border-border bg-card px-4">
         <div className="flex items-center gap-4">
           <div className="flex items-center gap-2">
-            <Boxes className="h-4 w-4 text-sky-400" />
-            <span className="text-xs font-semibold tracking-wide text-slate-100">
+            <Boxes className="size-4 text-primary" aria-hidden="true" />
+            <span className="text-xs font-semibold text-foreground">
               Visual Skill Pipeline Designer
             </span>
           </div>
 
-          <div className="h-4 w-px bg-[#252e3f]" />
+          <Separator orientation="vertical" className="h-4" />
 
           {/* Project Switcher (FR-01.6) */}
           <div className="flex items-center gap-2">
-            <FolderGit2 className="h-3.5 w-3.5 text-slate-400" />
-            <select
-              aria-label="Active project switcher"
-              value={activeProjectId ?? ""}
-              onChange={(e) => handleSelectProject(e.target.value)}
+            <FolderGit2 className="size-3.5 text-muted-foreground" aria-hidden="true" />
+            <Select
+              value={activeProjectId ?? "__none__"}
+              onValueChange={(value) => {
+                if (value !== "__none__") handleSelectProject(value);
+              }}
               disabled={projects.length === 0}
-              className="rounded border border-[#252e3f] bg-[#0e131b] px-2.5 py-1 text-xs text-slate-100 focus:border-sky-400 focus:outline-none disabled:opacity-50"
             >
-              {projects.length === 0 ? (
-                <option value="">No project selected</option>
-              ) : (
-                projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))
-              )}
-            </select>
+              <SelectTrigger aria-label="Active project switcher" size="sm" className="min-w-44 text-xs">
+                <SelectValue placeholder="No project selected" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectGroup>
+                  {projects.length === 0 ? (
+                    <SelectItem value="__none__" disabled>
+                      No project selected
+                    </SelectItem>
+                  ) : (
+                    projects.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}
+                      </SelectItem>
+                    ))
+                  )}
+                </SelectGroup>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 
         {/* Tab Bar */}
-        <nav className="flex items-center gap-1" aria-label="Workspace views">
-          {TABS.map(({ id, label, icon: Icon }) => {
-            const active = activeTab === id;
-            const badge = id === "executions" && pendingApprovals.length > 0 ? pendingApprovals.length : 0;
-            return (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setActiveTab(id)}
-                className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
-                  active
-                    ? "bg-[#1a2434] text-sky-300"
-                    : "text-slate-400 hover:bg-[#171d28] hover:text-slate-200"
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{label}</span>
-                {badge > 0 ? (
-                  <span className="rounded bg-amber-400 px-1.5 py-0.5 text-[10px] font-semibold text-slate-950">
-                    {badge}
-                  </span>
-                ) : null}
-              </button>
-            );
-          })}
-        </nav>
+        <Tabs
+          value={activeTab}
+          onValueChange={(val) => setActiveTab(val as WorkspaceTab)}
+          aria-label="Workspace views"
+        >
+          <TabsList>
+            {TABS.map(({ id, label, icon: Icon }) => {
+              const badge =
+                id === "executions" && pendingApprovals.length > 0 ? pendingApprovals.length : 0;
+              return (
+                <TabsTrigger key={id} value={id} className="gap-1.5 px-3 text-xs">
+                  <Icon className="size-3.5" aria-hidden="true" />
+                  <span>{label}</span>
+                  {badge > 0 ? (
+                    <Badge variant="default" className="h-4 px-1.5 text-[10px]">
+                      {badge}
+                    </Badge>
+                  ) : null}
+                </TabsTrigger>
+              );
+            })}
+          </TabsList>
+        </Tabs>
 
         {/* Engine Status */}
         <div className="flex items-center gap-3">
           {bannerMessage ? (
-            <span className="text-[11px] text-sky-300">{bannerMessage}</span>
+            <span role="status" className="text-xs text-primary">
+              {bannerMessage}
+            </span>
           ) : null}
-          <div className="flex items-center gap-1.5 rounded border border-[#252e3f] bg-[#0e131b] px-2.5 py-1 text-[11px]">
+          <div className="flex items-center gap-2 rounded-md border border-border bg-background px-2.5 py-1 text-xs">
             <span
-              className={`h-2 w-2 rounded-full ${
-                engineReady ? "bg-emerald-400" : "bg-rose-400"
-              }`}
+              className={`size-2 rounded-full ${engineReady ? "bg-emerald-400" : "bg-destructive"}`}
+              aria-hidden="true"
             />
-            <span className="text-slate-300">
+            <span className="text-foreground">
               {engineReady ? "Engine Connected" : "Engine Offline"}
             </span>
           </div>
@@ -362,17 +386,18 @@ export function IdeShell() {
       </header>
 
       {engineError ? (
-        <div className="flex items-center justify-between border-b border-rose-500/40 bg-rose-500/10 px-4 py-2 text-xs text-rose-200">
+        <div className="flex items-center justify-between border-b border-destructive/40 bg-destructive/10 px-4 py-2 text-xs text-destructive">
           <span>
             <strong>Local Engine Unavailable:</strong> {engineError}
           </span>
-          <button
+          <Button
             type="button"
+            variant="outline"
+            size="xs"
             onClick={() => void bootstrap()}
-            className="rounded border border-rose-400/40 px-2.5 py-1 text-[11px] font-medium hover:bg-rose-500/20"
           >
             Retry Connection
-          </button>
+          </Button>
         </div>
       ) : null}
 
@@ -388,6 +413,7 @@ export function IdeShell() {
           onRenameProject={(proj) => {
             setRenameTarget(proj);
             setRenameInput(proj.name);
+            setRenameError(undefined);
           }}
           onOpenSettings={(proj) => void handleOpenSettings(proj)}
           onReindexProject={(proj) => void handleReindex(proj)}
@@ -630,143 +656,136 @@ export function IdeShell() {
 
         {/* Right Inspector Panel (SRS 10.1) */}
         {activeTab !== "pipelines" && activeTab !== "executions" ? (
-        <aside className="flex h-full w-72 shrink-0 flex-col border-l border-[#252e3f] bg-[#11161f]">
-          <div className="border-b border-[#252e3f] px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-            Inspector
-          </div>
+          <aside className="flex h-full w-72 shrink-0 flex-col border-l border-border bg-card">
+            <div className="border-b border-border px-3.5 py-2.5 text-xs font-medium text-muted-foreground">
+              Inspector
+            </div>
 
-          <div className="flex-1 space-y-4 overflow-y-auto p-3.5 text-xs">
-            {selectedSkill && inspectorModel ? (
-              <>
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Skill Document
-                  </div>
-                  <div className="rounded border border-[#252e3f] bg-[#0e131b] p-2.5 space-y-1.5">
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Slug</span>
-                      <span className="font-mono text-slate-200">{selectedSkill.slug}</span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Version</span>
-                      <span className="font-mono text-sky-300">
-                        {inspectorModel.frontmatter.version || selectedSkill.version}
-                      </span>
-                    </div>
-                    <div className="flex justify-between gap-2">
-                      <span className="text-slate-400">Sections</span>
-                      <span className="font-mono text-slate-200">
-                        {inspectorModel.sections.length}
-                      </span>
-                    </div>
-                    <div className="pt-1">
-                      <div className="text-slate-400">Relative Path</div>
-                      <div className="mt-0.5 break-all font-mono text-[11px] text-slate-300">
-                        {selectedSkill.relative_path}
+            <div className="flex flex-1 flex-col gap-5 overflow-y-auto p-3.5 text-xs">
+              {selectedSkill && inspectorModel ? (
+                <>
+                  <div className="flex flex-col gap-2">
+                    <div className="text-xs font-medium text-muted-foreground">Skill Document</div>
+                    <div className="flex flex-col gap-1.5 rounded-md border border-border bg-background p-3">
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">Slug</span>
+                        <span className="font-mono text-foreground">{selectedSkill.slug}</span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">Version</span>
+                        <span className="font-mono text-primary">
+                          {inspectorModel.frontmatter.version || selectedSkill.version}
+                        </span>
+                      </div>
+                      <div className="flex justify-between gap-2">
+                        <span className="text-muted-foreground">Sections</span>
+                        <span className="font-mono text-foreground">
+                          {inspectorModel.sections.length}
+                        </span>
+                      </div>
+                      <Separator className="my-1" />
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-muted-foreground">Relative Path</span>
+                        <span className="break-all font-mono text-xs text-foreground">
+                          {selectedSkill.relative_path}
+                        </span>
+                      </div>
+                      <div className="flex flex-col gap-0.5">
+                        <span className="text-muted-foreground">SHA-256 Checksum</span>
+                        <span className="truncate font-mono text-xs text-muted-foreground">
+                          {selectedSkill.checksum}
+                        </span>
                       </div>
                     </div>
-                    <div className="pt-1">
-                      <div className="text-slate-400">SHA-256 Checksum</div>
-                      <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
-                        {selectedSkill.checksum}
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <div className="text-xs font-medium text-muted-foreground">Validation</div>
+                    {inspectorModel.validation.valid &&
+                    inspectorModel.validation.warnings.length === 0 ? (
+                      <Alert>
+                        <CheckCircle2 aria-hidden="true" />
+                        <AlertDescription className="text-xs text-foreground">
+                          Frontmatter and instructions are valid.
+                        </AlertDescription>
+                      </Alert>
+                    ) : (
+                      <div className="flex flex-col gap-2">
+                        {inspectorModel.validation.errors.map((err, i) => (
+                          <Alert key={`err-${i}`} variant="destructive">
+                            <AlertCircle aria-hidden="true" />
+                            <AlertDescription className="text-xs">{err.message}</AlertDescription>
+                          </Alert>
+                        ))}
+                        {inspectorModel.validation.warnings.map((warn, i) => (
+                          <Alert key={`warn-${i}`}>
+                            <AlertCircle aria-hidden="true" />
+                            <AlertTitle className="text-xs">Warning</AlertTitle>
+                            <AlertDescription className="text-xs">{warn.message}</AlertDescription>
+                          </Alert>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="flex flex-col gap-2">
+                    <div className="text-xs font-medium text-muted-foreground">
+                      Pipeline References
+                    </div>
+                    {selectedSkill.referenced_by_pipelines.length === 0 ? (
+                      <p className="text-xs text-muted-foreground">
+                        Not referenced by any pipeline yet.
+                      </p>
+                    ) : (
+                      <ul className="flex flex-col gap-1 rounded-md border border-border bg-background p-2.5 font-mono text-xs text-foreground">
+                        {selectedSkill.referenced_by_pipelines.map((p) => (
+                          <li key={p}>{p}</li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                </>
+              ) : activeProject ? (
+                <div className="flex flex-col gap-3">
+                  <div className="text-xs font-medium text-muted-foreground">Active Project</div>
+                  <div className="flex flex-col gap-2 rounded-md border border-border bg-background p-3">
+                    <div>
+                      <div className="text-muted-foreground">Name</div>
+                      <div className="font-medium text-foreground">{activeProject.name}</div>
+                    </div>
+                    <div>
+                      <div className="text-muted-foreground">Description</div>
+                      <div className="text-foreground">
+                        {activeProject.description || "No description"}
                       </div>
                     </div>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Validation
-                  </div>
-                  {inspectorModel.validation.valid &&
-                  inspectorModel.validation.warnings.length === 0 ? (
-                    <div className="flex items-center gap-2 rounded border border-emerald-500/30 bg-emerald-500/10 p-2.5 text-emerald-200">
-                      <CheckCircle2 className="h-4 w-4 shrink-0" />
-                      <span>Frontmatter and instructions are valid.</span>
+                    <div>
+                      <div className="text-muted-foreground">Workspace Root</div>
+                      <div className="break-all font-mono text-xs text-foreground">
+                        {activeProject.root_path}
+                      </div>
                     </div>
-                  ) : (
-                    <div className="space-y-1.5">
-                      {inspectorModel.validation.errors.map((err, i) => (
-                        <div
-                          key={`err-${i}`}
-                          className="flex items-start gap-2 rounded border border-rose-500/30 bg-rose-500/10 p-2 text-rose-200"
-                        >
-                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                          <span>{err.message}</span>
-                        </div>
-                      ))}
-                      {inspectorModel.validation.warnings.map((warn, i) => (
-                        <div
-                          key={`warn-${i}`}
-                          className="flex items-start gap-2 rounded border border-amber-500/30 bg-amber-500/10 p-2 text-amber-200"
-                        >
-                          <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                          <span>{warn.message}</span>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="space-y-1.5">
-                  <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                    Pipeline References
-                  </div>
-                  {selectedSkill.referenced_by_pipelines.length === 0 ? (
-                    <div className="rounded border border-[#252e3f] bg-[#0e131b] p-2.5 text-slate-400">
-                      Not referenced by any pipeline yet.
-                    </div>
-                  ) : (
-                    <ul className="space-y-1 rounded border border-[#252e3f] bg-[#0e131b] p-2.5 font-mono text-[11px] text-slate-200">
-                      {selectedSkill.referenced_by_pipelines.map((p) => (
-                        <li key={p}>{p}</li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              </>
-            ) : activeProject ? (
-              <div className="space-y-3">
-                <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-                  Active Project
-                </div>
-                <div className="space-y-2 rounded border border-[#252e3f] bg-[#0e131b] p-3">
-                  <div>
-                    <div className="text-slate-400">Name</div>
-                    <div className="font-medium text-slate-100">{activeProject.name}</div>
-                  </div>
-                  <div>
-                    <div className="text-slate-400">Description</div>
-                    <div className="text-slate-300">
-                      {activeProject.description || "No description"}
+                    <div className="flex justify-between pt-1">
+                      <span className="text-muted-foreground">Indexed Skills</span>
+                      <span className="font-mono text-foreground">{activeProject.skill_count}</span>
                     </div>
                   </div>
-                  <div>
-                    <div className="text-slate-400">Workspace Root</div>
-                    <div className="break-all font-mono text-[11px] text-slate-300">
-                      {activeProject.root_path}
-                    </div>
-                  </div>
-                  <div className="flex justify-between pt-1">
-                    <span className="text-slate-400">Indexed Skills</span>
-                    <span className="font-mono text-slate-200">{activeProject.skill_count}</span>
-                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void handleOpenSettings(activeProject)}
+                  >
+                    Edit .vsp/config.yaml
+                  </Button>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleOpenSettings(activeProject)}
-                  className="w-full rounded border border-[#344158] bg-[#171d28] px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-[#1f2736]"
-                >
-                  Edit .vsp/config.yaml
-                </button>
-              </div>
-            ) : (
-              <div className="text-slate-400">
-                Select a project or skill to inspect metadata, validation status, and checksums.
-              </div>
-            )}
-          </div>
-        </aside>
+              ) : (
+                <p className="text-muted-foreground">
+                  Select a project or skill to inspect metadata, validation status, and checksums.
+                </p>
+              )}
+            </div>
+          </aside>
         ) : null}
       </div>
 
@@ -827,33 +846,37 @@ export function IdeShell() {
         <form
           onSubmit={async (e) => {
             e.preventDefault();
-            if (!renameTarget || !renameInput.trim()) return;
+            if (!renameTarget) return;
+            const err = validateRequired(renameInput, "Project name");
+            if (err) {
+              setRenameError(err);
+              return;
+            }
             await vspApi.renameProject(renameTarget.id, renameInput.trim());
             await refreshProjects(renameTarget.id);
             setRenameTarget(null);
           }}
-          className="space-y-3.5"
+          noValidate
+          className="flex flex-col gap-4"
         >
-          <input
-            type="text"
-            value={renameInput}
-            onChange={(e) => setRenameInput(e.target.value)}
-            className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-sm text-slate-100 focus:border-sky-400 focus:outline-none"
-          />
+          <Field data-invalid={Boolean(renameError)}>
+            <FieldLabel htmlFor="rename-project-input">Project Name</FieldLabel>
+            <Input
+              id="rename-project-input"
+              value={renameInput}
+              aria-invalid={Boolean(renameError)}
+              onChange={(e) => {
+                setRenameInput(e.target.value);
+                if (renameError) setRenameError(undefined);
+              }}
+            />
+            {renameError ? <FieldError>{renameError}</FieldError> : null}
+          </Field>
           <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setRenameTarget(null)}
-              className="rounded border border-[#252e3f] px-3.5 py-1.5 text-xs text-slate-300 hover:bg-[#171d28]"
-            >
+            <Button type="button" variant="outline" onClick={() => setRenameTarget(null)}>
               Cancel
-            </button>
-            <button
-              type="submit"
-              className="rounded bg-sky-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-sky-400"
-            >
-              Save Name
-            </button>
+            </Button>
+            <Button type="submit">Save Name</Button>
           </div>
         </form>
       </Modal>

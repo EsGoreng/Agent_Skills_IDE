@@ -6,9 +6,10 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-NodeType = Literal["skill", "agent", "script", "approval", "condition", "merge", "group"]
+NodeType = Literal["prompt", "skill", "agent", "script", "approval", "condition", "merge", "group"]
 
 VALID_NODE_TYPES: set[str] = {
+    "prompt",
     "skill",
     "agent",
     "script",
@@ -18,9 +19,18 @@ VALID_NODE_TYPES: set[str] = {
     "group",
 }
 
-EXECUTION_NODE_TYPES: set[str] = {"skill", "agent", "script", "approval", "condition", "merge"}
+EXECUTION_NODE_TYPES: set[str] = {
+    "prompt",
+    "skill",
+    "agent",
+    "script",
+    "approval",
+    "condition",
+    "merge",
+}
 
 VALID_OUTPUT_PORTS: dict[str, set[str]] = {
+    "prompt": {"output"},
     "skill": {"output"},
     "agent": {"output"},
     "script": {"output"},
@@ -30,6 +40,7 @@ VALID_OUTPUT_PORTS: dict[str, set[str]] = {
 }
 
 VALID_OUTPUT_FIELDS: dict[str, set[str]] = {
+    "prompt": {"text", "prompt", "result", "artifacts", "*"},
     "skill": {"text", "json", "exit_code", "artifacts", "stdout", "result", "*"},
     "agent": {"text", "json", "exit_code", "artifacts", "stdout", "result", "*"},
     "script": {"text", "json", "exit_code", "artifacts", "stdout", "stderr", "result", "*"},
@@ -330,6 +341,17 @@ def validate_pipeline_graph(
                         severity="warning",
                         code="merge_single_branch",
                         message=f"Merge node '{node.name}' typically combines 2 or more incoming branches.",
+                        node_id=node.id,
+                    )
+                )
+
+        elif node.node_type == "prompt":
+            if not str(cfg.get("prompt") or cfg.get("template") or "").strip():
+                errors.append(
+                    GraphIssue(
+                        severity="error",
+                        code="missing_prompt_text",
+                        message=f"Prompt node '{node.name}' requires non-empty prompt text.",
                         node_id=node.id,
                     )
                 )

@@ -240,6 +240,7 @@ function PipelineCanvasInner({
     (type: PipelineNodeType, position: { x: number; y: number }) => {
       pushSnapshot();
       const labelMap: Record<PipelineNodeType, string> = {
+        prompt: "Prompt",
         skill: "Skill Step",
         agent: "Agent Step",
         script: "Script Step",

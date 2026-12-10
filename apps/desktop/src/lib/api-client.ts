@@ -2,6 +2,7 @@ import type {
   ApprovalItem,
   ArtifactContentResult,
   DeleteResult,
+  EffortLevel,
   EngineConnection,
   ExecutionDetail,
   ExecutionStreamEvent,
@@ -292,6 +293,7 @@ export const vspApi = {
       working_dir?: string | null;
       default_args?: string[];
       model?: string | null;
+      effort?: EffortLevel | null;
       args_template?: string[];
       use_stdin?: boolean;
     },

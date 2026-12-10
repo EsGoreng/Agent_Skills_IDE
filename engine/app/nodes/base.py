@@ -31,6 +31,11 @@ class NodeExecutionContext:
     skill_reader: Callable[[str], tuple[str, str, str]]
     on_pid: Callable[[int], Awaitable[None]]
     on_log: Callable[[str, str], Awaitable[None]]
+    all_upstream_outputs: dict[str, dict[str, Any]] = field(default_factory=dict)
+    shared_state: dict[str, Any] = field(default_factory=dict)
+    input_file_path: Path | None = None
+    shared_media_dir: Path | None = None
+    skill_meta_reader: Callable[[str], dict[str, Any]] | None = None
 
 
 @dataclass

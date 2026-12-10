@@ -2,8 +2,19 @@
 
 import React, { useState } from "react";
 import { CheckCircle2, Plus, Radar, XCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
 import { AddCustomProviderModal } from "@/features/providers/AddCustomProviderModal";
-import { ProviderConfigPanel } from "@/features/providers/ProviderConfigPanel";
+import {
+  ProviderConfigPanel,
+  type ProviderConfigSavePayload,
+} from "@/features/providers/ProviderConfigPanel";
+import { cn } from "@/lib/utils";
 import type {
   OutputFormat,
   PermissionProfile,
@@ -30,22 +41,7 @@ interface ProvidersWorkspaceProps {
     args_template: string[];
     use_stdin: boolean;
   }) => Promise<void>;
-  onSaveConfig: (
-    providerId: string,
-    payload: {
-      scope: "global" | "project";
-      name: string;
-      executable: string;
-      enabled: boolean;
-      permission_profile: PermissionProfile;
-      timeout_seconds: number;
-      working_dir: string | null;
-      default_args: string[];
-      model: string | null;
-      args_template: string[];
-      use_stdin: boolean;
-    },
-  ) => Promise<void>;
+  onSaveConfig: (providerId: string, payload: ProviderConfigSavePayload) => Promise<void>;
   onResetOverride: (providerId: string) => Promise<void>;
   onCheckStatus: (providerId: string) => Promise<void>;
   onTestProvider: (
@@ -77,13 +73,15 @@ export function ProvidersWorkspace({
 
   if (!project) {
     return (
-      <div className="flex h-full flex-1 items-center justify-center p-8 text-center">
-        <div className="max-w-md space-y-2 rounded-lg border border-[#252e3f] bg-[#11161f] p-6">
-          <h3 className="text-sm font-semibold text-slate-100">No Active Project</h3>
-          <p className="text-xs leading-relaxed text-slate-400">
-            Select or create a project to detect local AI CLIs and manage provider overrides.
-          </p>
-        </div>
+      <div className="flex h-full flex-1 items-center justify-center p-8">
+        <Empty className="max-w-md border border-border bg-card">
+          <EmptyHeader>
+            <EmptyTitle>No Active Project</EmptyTitle>
+            <EmptyDescription>
+              Select or create a project to detect local AI CLIs and manage provider overrides.
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
       </div>
     );
   }
@@ -94,34 +92,36 @@ export function ProvidersWorkspace({
   return (
     <div className="flex h-full min-h-0 flex-1 overflow-hidden">
       {/* Provider list rail */}
-      <div className="flex w-72 shrink-0 flex-col border-r border-[#252e3f] bg-[#0e131b]">
-        <div className="flex items-center justify-between border-b border-[#252e3f] px-3 py-2.5">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+      <div className="flex w-72 shrink-0 flex-col border-r border-border bg-sidebar">
+        <div className="flex items-center justify-between border-b border-border px-3 py-2.5">
+          <span className="text-xs font-medium text-muted-foreground">
             CLI Providers ({providers.length})
           </span>
-          <div className="flex items-center gap-1">
-            <button
+          <div className="flex items-center gap-1.5">
+            <Button
               type="button"
+              variant="secondary"
+              size="xs"
               disabled={detecting}
               onClick={() => void onDetectAll()}
-              className="flex items-center gap-1 rounded bg-sky-500/15 px-2 py-1 text-[11px] font-medium text-sky-300 hover:bg-sky-500/25 disabled:opacity-50"
             >
-              <Radar className="h-3.5 w-3.5" />
+              <Radar data-icon="inline-start" aria-hidden="true" />
               {detecting ? "Scanning..." : "Detect CLIs"}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
+              variant="outline"
+              size="icon-xs"
+              aria-label="Add custom CLI provider"
               onClick={() => setCustomModalOpen(true)}
-              title="Add Custom CLI"
-              className="rounded border border-[#252e3f] bg-[#151b26] p-1 text-slate-300 hover:bg-[#1b2230]"
             >
-              <Plus className="h-3.5 w-3.5" />
-            </button>
+              <Plus aria-hidden="true" />
+            </Button>
           </div>
         </div>
 
         <div className="flex-1 overflow-y-auto p-2">
-          <ul className="space-y-1">
+          <ul className="flex flex-col gap-1">
             {providers.map((provider) => {
               const active = selectedProvider?.id === provider.id;
               return (
@@ -129,29 +129,38 @@ export function ProvidersWorkspace({
                   <button
                     type="button"
                     onClick={() => onSelectProvider(provider.id)}
-                    className={`w-full rounded-md border px-2.5 py-2 text-left transition-colors ${
+                    aria-current={active ? "true" : undefined}
+                    className={cn(
+                      "flex w-full flex-col gap-1 rounded-md border px-3 py-2 text-left transition-colors",
                       active
-                        ? "border-sky-500/40 bg-[#17202e]"
-                        : "border-transparent hover:border-[#252e3f] hover:bg-[#141a24]"
-                    }`}
+                        ? "border-primary/60 bg-secondary text-foreground"
+                        : "border-transparent text-foreground hover:border-border hover:bg-muted/60",
+                    )}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span
-                        className={`truncate text-xs font-medium ${
-                          active ? "text-sky-300" : "text-slate-200"
-                        }`}
+                        className={cn(
+                          "truncate text-xs font-medium",
+                          active ? "text-primary" : "text-foreground",
+                        )}
                       >
                         {provider.name}
                       </span>
                       {provider.status.installed ? (
-                        <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                        <CheckCircle2
+                          className="size-3.5 shrink-0 text-emerald-400"
+                          aria-label="Installed"
+                        />
                       ) : (
-                        <XCircle className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                        <XCircle
+                          className="size-3.5 shrink-0 text-muted-foreground"
+                          aria-label="Not detected"
+                        />
                       )}
                     </div>
-                    <div className="mt-1 flex items-center justify-between text-[10px]">
-                      <span className="font-mono text-slate-400">{provider.permission_profile}</span>
-                      <span className="text-slate-500">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="font-mono">{provider.permission_profile}</span>
+                      <span className="truncate">
                         {provider.status.version ?? (provider.optional ? "Optional" : "Missing")}
                       </span>
                     </div>
@@ -164,7 +173,7 @@ export function ProvidersWorkspace({
       </div>
 
       {/* Config & Test Pane */}
-      <div className="min-w-0 flex-1 overflow-hidden bg-[#0b0e14]">
+      <div className="min-w-0 flex-1 overflow-hidden bg-background">
         {selectedProvider ? (
           <ProviderConfigPanel
             provider={selectedProvider}
@@ -175,8 +184,15 @@ export function ProvidersWorkspace({
             onTestProvider={onTestProvider}
           />
         ) : (
-          <div className="flex h-full items-center justify-center p-8 text-xs text-slate-400">
-            Select a CLI provider to configure or test.
+          <div className="flex h-full items-center justify-center p-8">
+            <Empty>
+              <EmptyHeader>
+                <EmptyTitle>No Provider Selected</EmptyTitle>
+                <EmptyDescription>
+                  Select a CLI provider from the left rail to configure or test it.
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           </div>
         )}
       </div>

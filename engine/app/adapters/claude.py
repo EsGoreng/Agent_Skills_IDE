@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from typing import Any
 
 from app.adapters.base import (
@@ -14,6 +15,8 @@ from app.adapters.base import (
     resolve_executable,
     windows_or_posix_paths,
 )
+
+_WINDOWS_SAFE_ARGV_PROMPT_LIMIT = 4000
 
 
 class ClaudeAdapter(BaseProviderAdapter):
@@ -75,7 +78,16 @@ class ClaudeAdapter(BaseProviderAdapter):
         )
 
     def build_command(self, executable: str, request: ExecutionRequest) -> BuiltCommand:
-        argv = [executable, "-p", request.prompt]
+        use_stdin = bool(request.config.get("use_stdin")) or (
+            sys.platform == "win32" and len(request.prompt) > _WINDOWS_SAFE_ARGV_PROMPT_LIMIT
+        ) or len(request.prompt) > 24000
+
+        if use_stdin:
+            argv = [executable, "-p"]
+            stdin_text: str | None = request.prompt
+        else:
+            argv = [executable, "-p", request.prompt]
+            stdin_text = None
 
         if request.permission_profile == "read-only":
             argv.extend(["--permission-mode", "plan"])
@@ -93,4 +105,4 @@ class ClaudeAdapter(BaseProviderAdapter):
         if request.extra_args:
             argv.extend(request.extra_args)
 
-        return BuiltCommand(argv=argv)
+        return BuiltCommand(argv=argv, stdin_text=stdin_text)

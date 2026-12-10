@@ -99,3 +99,53 @@ def test_rejects_cycles_missing_refs_and_invalid_mappings() -> None:
     assert "disabled_provider" in codes
     assert "invalid_edge_mapping" in codes
     assert "invalid_source_handle" in codes
+
+
+def test_prompt_node_validation_and_runtime_rendering(tmp_path) -> None:
+    import asyncio
+    from types import SimpleNamespace
+
+    from app.nodes.base import NodeExecutionContext
+    from app.nodes.prompt import PromptNodeRuntime
+
+    bad = validate_pipeline_graph(
+        [GraphNodeInput(id="p1", node_type="prompt", name="Empty Prompt", config={"prompt": "   "})],
+        [],
+        known_skill_ids=set(),
+        active_provider_ids=set(),
+    )
+    assert bad.valid is False
+    assert {e.code for e in bad.errors} == {"missing_prompt_text"}
+
+    good = validate_pipeline_graph(
+        [
+            GraphNodeInput(id="p1", node_type="prompt", name="Input Prompt", config={"prompt": "Clean: {{text}}"}),
+            GraphNodeInput(id="s1", node_type="skill", name="Humanizer", skill_id="sk1", provider_id="pr1"),
+        ],
+        [GraphEdgeInput(id="e1", source_node_id="p1", target_node_id="s1", mapping={"text": "text"})],
+        known_skill_ids={"sk1"},
+        active_provider_ids={"pr1"},
+    )
+    assert good.valid is True
+
+    runtime = PromptNodeRuntime()
+    ctx = NodeExecutionContext(
+        execution_id="ex1",
+        project=SimpleNamespace(id="proj1"),  # type: ignore[arg-type]
+        node=SimpleNamespace(id="p1", name="Input Prompt", config={"prompt": "Clean: {{text}}"}),  # type: ignore[arg-type]
+        node_input={"text": "Hello world"},
+        upstream_outputs={},
+        work_dir=tmp_path,
+        log_dir=tmp_path / "logs",
+        artifact_dir=tmp_path / "artifacts",
+        executor=None,
+        cancel_event=asyncio.Event(),
+        provider_resolver=lambda _: {},
+        skill_reader=lambda _: ("", "", ""),
+        on_pid=lambda _: asyncio.sleep(0),  # type: ignore[arg-type]
+        on_log=lambda *_: asyncio.sleep(0),  # type: ignore[arg-type]
+    )
+    res = asyncio.run(runtime.execute(ctx))
+    assert res.status == "succeeded"
+    assert res.output_data["text"] == "Clean: Hello world"
+    assert res.output_data["prompt"] == "Clean: Hello world"

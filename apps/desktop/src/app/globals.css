@@ -1,33 +1,131 @@
 @import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
 
-:root {
+@custom-variant dark (&:is(.dark *));
+
+/* Restraint-first dark IDE tokens verified via WCAG AA contrast checks (R-25, R-29). */
+:root,
+.dark {
   color-scheme: dark;
-  --vsp-bg-base: #0b0e14;
-  --vsp-bg-panel: #11161f;
-  --vsp-bg-elevated: #171d28;
+  --background: #0c0f14;
+  --foreground: #e5eaf2;
+  --card: #121720;
+  --card-foreground: #e5eaf2;
+  --popover: #121720;
+  --popover-foreground: #e5eaf2;
+  --primary: #38bdf8;
+  --primary-foreground: #091018;
+  --secondary: #1a212e;
+  --secondary-foreground: #e5eaf2;
+  --muted: #1a212e;
+  --muted-foreground: #9aa7ba;
+  --accent: #1a212e;
+  --accent-foreground: #e5eaf2;
+  --destructive: #f87171;
+  --border: #3a4558;
+  --input: #5d6b82;
+  --ring: #38bdf8;
+  --radius: 0.5rem;
+  --sidebar: #10151d;
+  --sidebar-foreground: #e5eaf2;
+  --sidebar-primary: #38bdf8;
+  --sidebar-primary-foreground: #091018;
+  --sidebar-accent: #1a212e;
+  --sidebar-accent-foreground: #e5eaf2;
+  --sidebar-border: #3a4558;
+  --sidebar-ring: #38bdf8;
+
+  /* Compatibility aliases for ReactFlow / CodeMirror surfaces */
+  --vsp-bg-base: var(--background);
+  --vsp-bg-panel: var(--card);
+  --vsp-bg-elevated: var(--secondary);
   --vsp-bg-input: #0e131b;
-  --vsp-border: #252e3f;
-  --vsp-border-strong: #344158;
-  --vsp-text-primary: #e6edf6;
-  --vsp-text-secondary: #98a6bc;
-  --vsp-text-muted: #68768c;
-  --vsp-accent: #38bdf8;
+  --vsp-border: var(--border);
+  --vsp-border-strong: var(--input);
+  --vsp-text-primary: var(--foreground);
+  --vsp-text-secondary: var(--muted-foreground);
+  --vsp-text-muted: var(--muted-foreground);
+  --vsp-accent: var(--primary);
   --vsp-accent-soft: rgba(56, 189, 248, 0.14);
 }
 
-* {
-  box-sizing: border-box;
+@theme inline {
+  --font-heading: var(--font-sans);
+  --font-sans: var(--font-sans);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --color-foreground: var(--foreground);
+  --color-background: var(--background);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
 }
 
-html,
-body {
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  background-color: var(--vsp-bg-base);
-  color: var(--vsp-text-primary);
-  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  -webkit-font-smoothing: antialiased;
+@layer base {
+  * {
+    box-sizing: border-box;
+    @apply border-border outline-ring/70;
+  }
+
+  html,
+  body {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  [role="combobox"]:not(:disabled),
+  [role="tab"]:not(:disabled),
+  select:not(:disabled),
+  input[type="checkbox"]:not(:disabled),
+  a[href] {
+    cursor: pointer;
+  }
+
+  button:disabled,
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 ::-webkit-scrollbar {
@@ -40,18 +138,18 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #273142;
+  background: #3a4558;
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #38465e;
+  background: #5d6b82;
 }
 
 .vsp-markdown h1,
 .vsp-markdown h2,
 .vsp-markdown h3 {
-  color: #f1f5f9;
+  color: var(--foreground);
   font-weight: 600;
   margin-top: 1.25rem;
   margin-bottom: 0.5rem;
@@ -59,7 +157,7 @@ body {
 
 .vsp-markdown h2 {
   font-size: 1.05rem;
-  border-bottom: 1px solid #252e3f;
+  border-bottom: 1px solid var(--border);
   padding-bottom: 0.35rem;
 }
 
@@ -77,8 +175,8 @@ body {
 }
 
 .vsp-markdown code {
-  background: #171d28;
-  border: 1px solid #252e3f;
+  background: var(--secondary);
+  border: 1px solid var(--border);
   padding: 0.1rem 0.35rem;
   border-radius: 4px;
   font-size: 0.82rem;
@@ -86,8 +184,8 @@ body {
 }
 
 .vsp-markdown pre {
-  background: #0e131b;
-  border: 1px solid #252e3f;
+  background: var(--vsp-bg-input);
+  border: 1px solid var(--border);
   padding: 0.75rem 1rem;
   border-radius: 6px;
   overflow-x: auto;

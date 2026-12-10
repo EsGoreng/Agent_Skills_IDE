@@ -18,6 +18,7 @@ from app.nodes.approval import ApprovalNodeRuntime
 from app.nodes.base import BaseNodeRuntime, NodeExecutionContext
 from app.nodes.condition import ConditionNodeRuntime
 from app.nodes.merge import MergeNodeRuntime
+from app.nodes.prompt import PromptNodeRuntime
 from app.nodes.script import ScriptNodeRuntime
 from app.nodes.skill import SkillNodeRuntime
 from app.orchestration.checkpoint import ExecutionCheckpoint, save_checkpoint
@@ -30,6 +31,7 @@ from app.services.provider_service import ProviderService
 from app.skills.parser import parse_skill_markdown
 
 NODE_RUNTIMES: dict[str, BaseNodeRuntime] = {
+    "prompt": PromptNodeRuntime(),
     "skill": SkillNodeRuntime(),
     "agent": AgentNodeRuntime(),
     "script": ScriptNodeRuntime(),
@@ -479,6 +481,7 @@ class ExecutionScheduler:
                         "timeout_seconds": p.timeout_seconds,
                         "default_args": p.default_args,
                         "model": p.model,
+                        "effort": p.effort,
                         "config": {
                             "args_template": p.args_template,
                             "use_stdin": p.use_stdin,

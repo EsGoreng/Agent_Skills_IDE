@@ -1,8 +1,27 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { Play, Shield } from "lucide-react";
+import React, { useEffect, useId, useState } from "react";
+import { Play } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Field,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
 import { Modal } from "@/components/ui/Modal";
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Separator } from "@/components/ui/separator";
+import { Textarea } from "@/components/ui/textarea";
+import { hasErrors, validateRequired, type FieldErrors } from "@/lib/form-validation";
 import type {
   OutputFormat,
   PermissionProfile,
@@ -10,6 +29,8 @@ import type {
   SkillDocument,
   SkillTestResult,
 } from "@/types/vsp";
+
+type SkillTestFieldKey = "providerId" | "userInput";
 
 export function SkillTestModal({
   open,
@@ -29,14 +50,16 @@ export function SkillTestModal({
     output_format: OutputFormat;
   }) => Promise<SkillTestResult>;
 }) {
+  const uid = useId();
   const availableProviders = providers.filter((p) => p.enabled && p.status.installed);
   const selectableProviders = availableProviders.length > 0 ? availableProviders : providers;
 
   const [providerId, setProviderId] = useState("");
   const [permissionProfile, setPermissionProfile] = useState<PermissionProfile>("read-only");
   const [userInput, setUserInput] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors<SkillTestFieldKey>>({});
   const [running, setRunning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [submitError, setSubmitError] = useState<string | null>(null);
   const [result, setResult] = useState<SkillTestResult | null>(null);
 
   useEffect(() => {
@@ -45,21 +68,31 @@ export function SkillTestModal({
       setProviderId(firstReady?.id ?? "");
       setPermissionProfile("read-only");
       setUserInput("");
-      setError(null);
+      setFieldErrors({});
+      setSubmitError(null);
       setResult(null);
     }
   }, [open, providers]);
 
   if (!skill) return null;
 
+  const clearFieldError = (key: SkillTestFieldKey) => {
+    setFieldErrors((prev) => (prev[key] ? { ...prev, [key]: undefined } : prev));
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!providerId || !userInput.trim()) {
-      setError("Select a CLI provider and enter test input.");
+    const errors: FieldErrors<SkillTestFieldKey> = {
+      providerId: validateRequired(providerId, "CLI provider"),
+      userInput: validateRequired(userInput, "Test input"),
+    };
+    if (hasErrors(errors)) {
+      setFieldErrors(errors);
       return;
     }
+
     setRunning(true);
-    setError(null);
+    setSubmitError(null);
     try {
       const res = await onRunTest({
         provider_id: providerId,
@@ -69,7 +102,7 @@ export function SkillTestModal({
       });
       setResult(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Skill test execution failed.");
+      setSubmitError(err instanceof Error ? err.message : "Skill test execution failed.");
     } finally {
       setRunning(false);
     }
@@ -81,93 +114,114 @@ export function SkillTestModal({
       onClose={onClose}
       title={`Test Skill: ${skill.name}`}
       subtitle="Runs SKILL.md instructions in isolation through the selected CLI provider."
-      maxWidthClass="max-w-2xl"
+      maxWidthClass="sm:max-w-2xl"
     >
-      <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3.5">
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">CLI Provider</label>
-            <select
-              value={providerId}
-              onChange={(e) => setProviderId(e.target.value)}
-              className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-            >
-              {selectableProviders.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} {p.status.installed ? `(${p.status.version ?? "ready"})` : "(not detected)"}
-                </option>
-              ))}
-            </select>
+      <form onSubmit={(e) => void handleSubmit(e)} noValidate className="flex flex-col gap-4">
+        <FieldGroup className="gap-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <Field data-invalid={Boolean(fieldErrors.providerId)}>
+              <FieldLabel htmlFor={`${uid}-provider`}>CLI Provider</FieldLabel>
+              <Select
+                value={providerId}
+                onValueChange={(value) => {
+                  setProviderId(value);
+                  clearFieldError("providerId");
+                }}
+                disabled={selectableProviders.length === 0}
+              >
+                <SelectTrigger
+                  id={`${uid}-provider`}
+                  aria-invalid={Boolean(fieldErrors.providerId)}
+                  className="w-full"
+                >
+                  <SelectValue placeholder="Select CLI provider" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    {selectableProviders.map((p) => (
+                      <SelectItem key={p.id} value={p.id}>
+                        {p.name}{" "}
+                        {p.status.installed ? `(${p.status.version ?? "ready"})` : "(not detected)"}
+                      </SelectItem>
+                    ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+              {fieldErrors.providerId ? <FieldError>{fieldErrors.providerId}</FieldError> : null}
+            </Field>
+
+            <Field>
+              <FieldLabel htmlFor={`${uid}-perm`}>Permission Profile</FieldLabel>
+              <Select
+                value={permissionProfile}
+                onValueChange={(value) => setPermissionProfile(value as PermissionProfile)}
+              >
+                <SelectTrigger id={`${uid}-perm`} className="w-full">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value="read-only">read-only (Default)</SelectItem>
+                    <SelectItem value="workspace-write">workspace-write</SelectItem>
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
           </div>
 
-          <div>
-            <label className="mb-1 flex items-center gap-1 text-xs font-medium text-slate-300">
-              <Shield className="h-3.5 w-3.5 text-sky-400" />
-              Permission Profile
-            </label>
-            <select
-              value={permissionProfile}
-              onChange={(e) => setPermissionProfile(e.target.value as PermissionProfile)}
-              className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-xs text-slate-100 focus:border-sky-400 focus:outline-none"
-            >
-              <option value="read-only">read-only (Default)</option>
-              <option value="workspace-write">workspace-write</option>
-            </select>
-          </div>
-        </div>
+          <Field data-invalid={Boolean(fieldErrors.userInput)}>
+            <FieldLabel htmlFor={`${uid}-input`}>Test Input</FieldLabel>
+            <Textarea
+              id={`${uid}-input`}
+              rows={4}
+              value={userInput}
+              aria-invalid={Boolean(fieldErrors.userInput)}
+              onChange={(e) => {
+                setUserInput(e.target.value);
+                clearFieldError("userInput");
+              }}
+              placeholder="Provide sample input or task context to test this skill..."
+            />
+            {fieldErrors.userInput ? <FieldError>{fieldErrors.userInput}</FieldError> : null}
+          </Field>
+        </FieldGroup>
 
-        <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">Test Input</label>
-          <textarea
-            rows={4}
-            value={userInput}
-            onChange={(e) => setUserInput(e.target.value)}
-            placeholder="Provide sample input or task context to test this skill..."
-            className="w-full rounded border border-[#252e3f] bg-[#0e131b] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-600 focus:border-sky-400 focus:outline-none"
-          />
-        </div>
-
-        {error ? (
-          <div className="rounded border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs text-rose-300">
-            {error}
-          </div>
+        {submitError ? (
+          <Alert variant="destructive">
+            <AlertDescription>{submitError}</AlertDescription>
+          </Alert>
         ) : null}
 
         <div className="flex justify-end gap-2">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded border border-[#252e3f] px-3.5 py-1.5 text-xs font-medium text-slate-300 hover:bg-[#171d28]"
-          >
+          <Button type="button" variant="outline" onClick={onClose}>
             Close
-          </button>
-          <button
-            type="submit"
-            disabled={running || !skill.validation.valid}
-            className="flex items-center gap-1.5 rounded bg-emerald-500 px-4 py-1.5 text-xs font-semibold text-slate-950 hover:bg-emerald-400 disabled:opacity-40"
-          >
-            <Play className="h-3.5 w-3.5" />
+          </Button>
+          <Button type="submit" disabled={running || !skill.validation.valid}>
+            <Play data-icon="inline-start" aria-hidden="true" />
             {running ? "Running Skill Test..." : "Run Skill Test"}
-          </button>
+          </Button>
         </div>
 
         {result ? (
-          <div className="space-y-2 border-t border-[#252e3f] pt-3">
-            <div className="flex items-center justify-between text-xs">
-              <span className={result.success ? "text-emerald-300" : "text-rose-300"}>
-                {result.success ? "Test Completed" : "Test Failed"} (exit {result.exit_code})
-              </span>
-              <span className="font-mono text-[11px] text-slate-400">
-                {result.provider_name} • {result.duration_ms}ms
-              </span>
+          <>
+            <Separator />
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between text-xs">
+                <span className={result.success ? "text-emerald-400" : "text-destructive"}>
+                  {result.success ? "Test Completed" : "Test Failed"} (exit {result.exit_code})
+                </span>
+                <span className="font-mono text-muted-foreground">
+                  {result.provider_name} · {result.duration_ms}ms
+                </span>
+              </div>
+              <div className="break-all font-mono text-xs text-muted-foreground">
+                $ {result.command_preview}
+              </div>
+              <pre className="max-h-56 overflow-auto rounded-md border border-border bg-background p-3 font-mono text-xs text-foreground">
+                {result.parsed_text || result.stderr || "(no output)"}
+              </pre>
             </div>
-            <div className="break-all font-mono text-[10px] text-slate-500">
-              $ {result.command_preview}
-            </div>
-            <pre className="max-h-56 overflow-auto rounded border border-[#252e3f] bg-[#0b0e14] p-3 font-mono text-[11px] text-slate-200">
-              {result.parsed_text || result.stderr || "(no output)"}
-            </pre>
-          </div>
+          </>
         ) : null}
       </form>
     </Modal>

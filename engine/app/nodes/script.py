@@ -6,6 +6,7 @@ import json
 import sys
 from pathlib import Path
 
+from app.core.filesystem import atomic_write_text
 from app.nodes.base import (
     BaseNodeRuntime,
     NodeExecutionContext,
@@ -14,6 +15,8 @@ from app.nodes.base import (
     write_text_artifact,
 )
 from app.orchestration.executor import build_restricted_env
+
+_MAX_ENV_INPUT_JSON_CHARS = 16_000
 
 
 def _resolve_interpreter(interpreter: str) -> str:
@@ -55,15 +58,36 @@ class ScriptNodeRuntime(BaseNodeRuntime):
             argv = [interpreter, str(script_path), *[str(a) for a in extra_args]]
 
         ctx.artifact_dir.mkdir(parents=True, exist_ok=True)
-        env = build_restricted_env(
-            {
-                "VSP_PROJECT_ROOT": str(Path(ctx.project.root_path).resolve()),
-                "VSP_EXECUTION_ID": ctx.execution_id,
-                "VSP_NODE_ID": ctx.node.id,
-                "VSP_ARTIFACT_DIR": str(ctx.artifact_dir),
-                "VSP_NODE_INPUT_JSON": json.dumps(ctx.node_input, default=str),
-            }
+        input_file = ctx.input_file_path or (ctx.artifact_dir.parent / "input.json")
+        serialized_input = json.dumps(ctx.node_input, ensure_ascii=False, default=str)
+        if ctx.input_file_path is None or not input_file.exists():
+            atomic_write_text(input_file, serialized_input)
+
+        env_input_json = (
+            serialized_input
+            if len(serialized_input) <= _MAX_ENV_INPUT_JSON_CHARS
+            else json.dumps(
+                {
+                    "_truncated": True,
+                    "input_file": str(input_file),
+                    "reason": f"Payload exceeded {_MAX_ENV_INPUT_JSON_CHARS} chars; read VSP_NODE_INPUT_FILE.",
+                },
+                ensure_ascii=False,
+            )
         )
+        extra_env = {
+            "VSP_PROJECT_ROOT": str(Path(ctx.project.root_path).resolve()),
+            "VSP_EXECUTION_ID": ctx.execution_id,
+            "VSP_NODE_ID": ctx.node.id,
+            "VSP_ARTIFACT_DIR": str(ctx.artifact_dir),
+            "VSP_NODE_INPUT_FILE": str(input_file),
+            "VSP_NODE_INPUT_JSON": env_input_json,
+        }
+        if ctx.shared_media_dir is not None:
+            ctx.shared_media_dir.mkdir(parents=True, exist_ok=True)
+            extra_env["VSP_MEDIA_DIR"] = str(ctx.shared_media_dir)
+
+        env = build_restricted_env(extra_env)
 
         timeout = int(cfg.get("timeout_seconds") or 60)
         res = await ctx.executor.run(

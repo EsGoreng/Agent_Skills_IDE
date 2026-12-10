@@ -95,6 +95,7 @@ class ProviderService:
                     "working_dir": None,
                     "default_args": [],
                     "model": None,
+                    "effort": None,
                     "args_template": [],
                     "use_stdin": False,
                     "status": {},
@@ -147,6 +148,7 @@ class ProviderService:
             working_dir=config.get("working_dir"),
             default_args=list(config.get("default_args") or []),
             model=config.get("model"),
+            effort=config.get("effort"),
             args_template=list(config.get("args_template") or []),
             use_stdin=bool(config.get("use_stdin", False)),
             capabilities=ProviderCapabilitiesSchema(**caps.to_dict()),
@@ -446,15 +448,18 @@ class ProviderService:
         for field_name in (
             "permission_profile",
             "timeout_seconds",
-            "working_dir",
             "default_args",
-            "model",
             "args_template",
             "use_stdin",
         ):
             val = getattr(req, field_name)
             if val is not None:
                 cfg[field_name] = val
+
+        for nullable_field in ("working_dir", "model", "effort"):
+            if nullable_field in req.model_fields_set:
+                val = getattr(req, nullable_field)
+                cfg[nullable_field] = val.strip() if isinstance(val, str) and val.strip() else None
 
         if req.executable is not None:
             det = adapter.detect(executable or None)
@@ -631,6 +636,7 @@ class ProviderService:
                 permission_profile=effective_perm,
                 extra_args=list(cfg.get("default_args") or []),
                 model=cfg.get("model"),
+                effort=cfg.get("effort"),
                 output_format=output_format,  # type: ignore[arg-type]
                 config=cfg,
             ),

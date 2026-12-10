@@ -182,6 +182,7 @@ class DeleteResultResponse(BaseModel):
 
 PermissionProfileType = Literal["read-only", "workspace-write", "full-access"]
 OutputFormatType = Literal["text", "json", "stream-json"]
+EffortLevelType = Literal["none", "low", "medium", "high", "xhigh", "max"]
 
 
 class ProviderCapabilitiesSchema(BaseModel):
@@ -218,6 +219,7 @@ class ProviderResponse(BaseModel):
     working_dir: str | None = None
     default_args: list[str] = Field(default_factory=list)
     model: str | None = None
+    effort: EffortLevelType | None = None
     args_template: list[str] = Field(default_factory=list)
     use_stdin: bool = False
     capabilities: ProviderCapabilitiesSchema
@@ -234,6 +236,7 @@ class ProviderUpdateRequest(BaseModel):
     working_dir: str | None = None
     default_args: list[str] | None = None
     model: str | None = None
+    effort: EffortLevelType | None = None
     args_template: list[str] | None = None
     use_stdin: bool | None = None
 
@@ -312,7 +315,7 @@ class SkillTestResponse(BaseModel):
     log_entry: ProviderLogEntry
 
 
-PipelineNodeType = Literal["skill", "agent", "script", "approval", "condition", "merge", "group"]
+PipelineNodeType = Literal["prompt", "skill", "agent", "script", "approval", "condition", "merge", "group"]
 
 
 class PipelineNodeSchema(BaseModel):

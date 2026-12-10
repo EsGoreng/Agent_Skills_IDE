@@ -131,6 +131,7 @@ export interface DeleteResult {
 
 export type PermissionProfile = "read-only" | "workspace-write" | "full-access";
 export type OutputFormat = "text" | "json" | "stream-json";
+export type EffortLevel = "none" | "low" | "medium" | "high" | "xhigh" | "max";
 
 export interface ProviderCapabilities {
   non_interactive: boolean;
@@ -166,6 +167,7 @@ export interface ProviderInfo {
   working_dir: string | null;
   default_args: string[];
   model: string | null;
+  effort?: EffortLevel | null;
   args_template: string[];
   use_stdin: boolean;
   capabilities: ProviderCapabilities;
@@ -220,6 +222,7 @@ export interface SkillTestResult {
 }
 
 export type PipelineNodeType =
+  | "prompt"
   | "skill"
   | "agent"
   | "script"

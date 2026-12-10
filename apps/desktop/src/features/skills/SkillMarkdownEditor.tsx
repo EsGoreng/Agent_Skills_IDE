@@ -12,7 +12,7 @@ interface SkillMarkdownEditorProps {
 
 export function SkillMarkdownEditor({ value, onChange }: SkillMarkdownEditorProps) {
   return (
-    <div className="h-full w-full overflow-hidden bg-[#0b0e14]">
+    <div className="h-full w-full overflow-hidden bg-background">
       <CodeMirror
         value={value}
         height="100%"

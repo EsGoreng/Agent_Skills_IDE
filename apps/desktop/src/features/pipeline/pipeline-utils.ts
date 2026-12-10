@@ -28,6 +28,7 @@ export const NODE_PALETTE: {
   label: string;
   summary: string;
 }[] = [
+  { type: "prompt", label: "Prompt", summary: "Static or templated prompt input" },
   { type: "skill", label: "Skill", summary: "Run SKILL.md via CLI" },
   { type: "agent", label: "Agent", summary: "Direct CLI prompt" },
   { type: "script", label: "Script", summary: "Run script in scripts/" },
@@ -39,6 +40,8 @@ export const NODE_PALETTE: {
 
 export function defaultConfigForNodeType(type: PipelineNodeType): Record<string, unknown> {
   switch (type) {
+    case "prompt":
+      return { prompt: "" };
     case "skill":
       return { timeout_seconds: 120, retry_count: 0, retry_delay_seconds: 5, continue_on_error: false };
     case "agent":
