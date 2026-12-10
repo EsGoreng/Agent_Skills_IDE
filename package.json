@@ -1,0 +1,13 @@
+{
+  "name": "visual-skill-pipeline",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Visual Skill Pipeline Designer (Desktop Edition)",
+  "scripts": {
+    "dev:engine": "pnpm --filter desktop exec cmd /c \"..\\..\\engine\\.venv\\Scripts\\python.exe -m app.main --host 127.0.0.1 --port 8765 --token vsp-dev-token\"",
+    "dev:desktop": "pnpm --filter desktop dev",
+    "build:desktop": "pnpm --filter desktop build",
+    "test:desktop": "pnpm --filter desktop test",
+    "tauri": "pnpm --filter desktop tauri"
+  }
+}

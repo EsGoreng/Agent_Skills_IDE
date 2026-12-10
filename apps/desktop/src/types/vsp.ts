@@ -1,0 +1,220 @@
+export type WorkspaceTab = "skills" | "pipelines" | "providers" | "executions";
+
+export interface EngineConnection {
+  baseUrl: string;
+  token: string;
+  mode: "tauri" | "browser-dev";
+}
+
+export interface ProjectSummary {
+  id: string;
+  name: string;
+  description: string;
+  root_path: string;
+  created_at: string;
+  updated_at: string;
+  skill_count: number;
+  pipeline_count: number;
+}
+
+export interface ProjectSettings {
+  name: string;
+  description: string;
+  default_provider: string | null;
+  max_concurrency: number;
+  extra: Record<string, unknown>;
+}
+
+export interface ProjectImportResult {
+  project: ProjectSummary;
+  indexed_skills: number;
+  indexed_pipelines: number;
+  security_warnings: string[];
+  discovered_scripts: string[];
+}
+
+export interface ReindexResult {
+  project_id: string;
+  indexed_skills: number;
+  indexed_pipelines: number;
+  updated_skills: number;
+  removed_skills: number;
+}
+
+export interface SkillSection {
+  id: string;
+  title: string;
+  content: string;
+}
+
+export interface SkillFrontmatter {
+  name: string;
+  description: string;
+  version: string;
+  tags: string[];
+  extra: Record<string, unknown>;
+}
+
+export interface ValidationIssue {
+  severity: "error" | "warning";
+  field: string;
+  message: string;
+  line: number | null;
+}
+
+export interface SkillValidationResult {
+  valid: boolean;
+  errors: ValidationIssue[];
+  warnings: ValidationIssue[];
+}
+
+export interface SkillSummary {
+  id: string;
+  project_id: string;
+  slug: string;
+  name: string;
+  description: string;
+  path: string;
+  relative_path: string;
+  version: string;
+  checksum: string;
+  created_at: string;
+  valid: boolean;
+}
+
+export interface SkillDocument {
+  id: string;
+  project_id: string;
+  slug: string;
+  name: string;
+  description: string;
+  path: string;
+  relative_path: string;
+  version: string;
+  checksum: string;
+  created_at: string;
+  raw_markdown: string;
+  frontmatter: SkillFrontmatter;
+  preamble: string;
+  sections: SkillSection[];
+  parse_status: "ok" | "warning" | "invalid_frontmatter";
+  parse_error: string | null;
+  validation: SkillValidationResult;
+  referenced_by_pipelines: string[];
+}
+
+export interface SkillTemplate {
+  id: string;
+  label: string;
+  description: string;
+  default_version: string;
+  raw_markdown: string;
+}
+
+export interface SkillImportPreview {
+  source_path: string;
+  slug: string;
+  raw_markdown: string;
+  frontmatter: SkillFrontmatter;
+  parse_status: "ok" | "warning" | "invalid_frontmatter";
+  parse_error: string | null;
+  validation: SkillValidationResult;
+  extra_files: string[];
+  security_warnings: string[];
+}
+
+export interface DeleteResult {
+  deleted: boolean;
+  warnings: string[];
+  referenced_by_pipelines: string[];
+}
+
+export type PermissionProfile = "read-only" | "workspace-write" | "full-access";
+export type OutputFormat = "text" | "json" | "stream-json";
+
+export interface ProviderCapabilities {
+  non_interactive: boolean;
+  structured_output: boolean;
+  session_resume: boolean;
+  tool_restriction: boolean;
+  auth_check: boolean;
+  stdin_prompt: boolean;
+}
+
+export interface ProviderStatus {
+  installed: boolean;
+  executable_path: string | null;
+  source: "configured" | "path" | "common_location" | "missing";
+  version: string | null;
+  auth_supported: boolean;
+  authenticated: boolean | null;
+  auth_details: string;
+  checked_at: string | null;
+}
+
+export interface ProviderInfo {
+  id: string;
+  global_key: string;
+  name: string;
+  adapter_type: string;
+  executable: string;
+  enabled: boolean;
+  optional: boolean;
+  scope: "global" | "project_override" | "project_custom";
+  permission_profile: PermissionProfile;
+  timeout_seconds: number;
+  working_dir: string | null;
+  default_args: string[];
+  model: string | null;
+  args_template: string[];
+  use_stdin: boolean;
+  capabilities: ProviderCapabilities;
+  status: ProviderStatus;
+}
+
+export interface ProviderLogEntry {
+  id: string;
+  provider_id: string;
+  provider_name: string;
+  kind: "provider_test" | "skill_test";
+  skill_name: string | null;
+  command_preview: string;
+  exit_code: number;
+  timed_out: boolean;
+  duration_ms: number;
+  stdout: string;
+  stderr: string;
+  created_at: string;
+}
+
+export interface ProviderTestResult {
+  success: boolean;
+  provider_id: string;
+  exit_code: number;
+  timed_out: boolean;
+  duration_ms: number;
+  command_preview: string;
+  parsed_text: string;
+  structured_json: Record<string, unknown> | unknown[] | null;
+  stdout: string;
+  stderr: string;
+  log_entry: ProviderLogEntry;
+}
+
+export interface SkillTestResult {
+  success: boolean;
+  skill_id: string;
+  skill_name: string;
+  provider_id: string;
+  provider_name: string;
+  permission_profile: PermissionProfile;
+  exit_code: number;
+  timed_out: boolean;
+  duration_ms: number;
+  command_preview: string;
+  parsed_text: string;
+  structured_json: Record<string, unknown> | unknown[] | null;
+  stdout: string;
+  stderr: string;
+  log_entry: ProviderLogEntry;
+}

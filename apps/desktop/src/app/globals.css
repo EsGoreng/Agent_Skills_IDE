@@ -1,0 +1,95 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: dark;
+  --vsp-bg-base: #0b0e14;
+  --vsp-bg-panel: #11161f;
+  --vsp-bg-elevated: #171d28;
+  --vsp-bg-input: #0e131b;
+  --vsp-border: #252e3f;
+  --vsp-border-strong: #344158;
+  --vsp-text-primary: #e6edf6;
+  --vsp-text-secondary: #98a6bc;
+  --vsp-text-muted: #68768c;
+  --vsp-accent: #38bdf8;
+  --vsp-accent-soft: rgba(56, 189, 248, 0.14);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--vsp-bg-base);
+  color: var(--vsp-text-primary);
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #273142;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #38465e;
+}
+
+.vsp-markdown h1,
+.vsp-markdown h2,
+.vsp-markdown h3 {
+  color: #f1f5f9;
+  font-weight: 600;
+  margin-top: 1.25rem;
+  margin-bottom: 0.5rem;
+}
+
+.vsp-markdown h2 {
+  font-size: 1.05rem;
+  border-bottom: 1px solid #252e3f;
+  padding-bottom: 0.35rem;
+}
+
+.vsp-markdown p,
+.vsp-markdown li {
+  color: #cbd5e1;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+.vsp-markdown ul,
+.vsp-markdown ol {
+  padding-left: 1.25rem;
+  margin: 0.5rem 0;
+}
+
+.vsp-markdown code {
+  background: #171d28;
+  border: 1px solid #252e3f;
+  padding: 0.1rem 0.35rem;
+  border-radius: 4px;
+  font-size: 0.82rem;
+  color: #7dd3fc;
+}
+
+.vsp-markdown pre {
+  background: #0e131b;
+  border: 1px solid #252e3f;
+  padding: 0.75rem 1rem;
+  border-radius: 6px;
+  overflow-x: auto;
+  margin: 0.75rem 0;
+}

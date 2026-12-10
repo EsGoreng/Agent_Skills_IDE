@@ -1,0 +1,35 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Visual Skill Pipeline Designer",
+  "version": "0.1.0",
+  "identifier": "com.vsp.desktop",
+  "build": {
+    "beforeDevCommand": "pnpm --filter desktop dev",
+    "devUrl": "http://localhost:3000",
+    "beforeBuildCommand": "pnpm --filter desktop build",
+    "frontendDist": "../desktop/out"
+  },
+  "app": {
+    "windows": [
+      {
+        "title": "Visual Skill Pipeline Designer",
+        "width": 1440,
+        "height": 900,
+        "minWidth": 1024,
+        "minHeight": 700,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  }
+}

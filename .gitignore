@@ -1,0 +1,31 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Next.js / Frontend
+apps/desktop/.next/
+apps/desktop/out/
+apps/desktop/tsconfig.tsbuildinfo
+
+# Tauri / Rust
+apps/src-tauri/target/
+apps/src-tauri/gen/
+
+# Python Engine
+engine/.venv/
+engine/**/__pycache__/
+engine/.pytest_cache/
+engine/.ruff_cache/
+*.pyc
+*.pyo
+
+# Local databases & runtime files
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
