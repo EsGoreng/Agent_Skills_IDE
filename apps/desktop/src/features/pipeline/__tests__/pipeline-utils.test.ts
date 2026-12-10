@@ -21,6 +21,12 @@ const NODES: VspFlowNode[] = [
     data: { nodeType: "condition", label: "Gate", skillId: null, providerId: null, config: {} },
   },
   {
+    id: "n3",
+    type: "vspNode",
+    position: { x: 0, y: 0 },
+    data: { nodeType: "loop", label: "QA Loop", skillId: null, providerId: null, config: {} },
+  },
+  {
     id: "g1",
     type: "vspGroup",
     position: { x: 0, y: 0 },
@@ -66,6 +72,30 @@ describe("pipeline-utils", () => {
     expect(
       isValidFlowConnection(
         { source: "n2", target: "n1", sourceHandle: "true", targetHandle: "input" },
+        NODES,
+        edges,
+      ),
+    ).toBe(true);
+
+    expect(
+      isValidFlowConnection(
+        { source: "n3", target: "n1", sourceHandle: "output", targetHandle: "input" },
+        NODES,
+        edges,
+      ),
+    ).toBe(false);
+
+    expect(
+      isValidFlowConnection(
+        { source: "n3", target: "n1", sourceHandle: "body", targetHandle: "input" },
+        NODES,
+        edges,
+      ),
+    ).toBe(true);
+
+    expect(
+      isValidFlowConnection(
+        { source: "n3", target: "n1", sourceHandle: "done", targetHandle: "input" },
         NODES,
         edges,
       ),

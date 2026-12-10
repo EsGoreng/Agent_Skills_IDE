@@ -10,6 +10,7 @@ from app.database.session import get_db
 from app.schemas import (
     ArtifactContentResponse,
     ExecutionDetailResponse,
+    ExecutionRerunRequest,
     ExecutionResumeRequest,
     ExecutionStartRequest,
     ExecutionSummaryResponse,
@@ -80,6 +81,34 @@ def resume_execution(
     return ExecutionService(db).resume_execution(
         project_id, execution_id, retry_failed=req.retry_failed
     )
+
+
+@router.post(
+    "/projects/{project_id}/executions/{execution_id}/rerun",
+    response_model=ExecutionDetailResponse,
+)
+def rerun_execution(
+    project_id: str,
+    execution_id: str,
+    payload: ExecutionRerunRequest | None = None,
+    db: Session = Depends(get_db),
+) -> ExecutionDetailResponse:
+    req = payload or ExecutionRerunRequest()
+    return ExecutionService(db).rerun_execution(
+        project_id,
+        execution_id,
+        from_node_id=req.from_node_id,
+        retry_failed=req.retry_failed,
+    )
+
+
+@router.get(
+    "/projects/{project_id}/executions/{execution_id}/context",
+)
+def get_execution_context(
+    project_id: str, execution_id: str, db: Session = Depends(get_db)
+) -> dict[str, object]:
+    return ExecutionService(db).get_execution_context(project_id, execution_id)
 
 
 @router.post(

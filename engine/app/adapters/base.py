@@ -232,7 +232,19 @@ class BaseProviderAdapter(ABC):
         text, structured = try_parse_json_or_ndjson(stdout)
         if not text and stderr.strip():
             text = stderr.strip()
-        return ParsedOutput(text=text, structured_json=structured)
+        session_id: str | None = None
+        if isinstance(structured, dict):
+            sid = structured.get("session_id") or structured.get("conversation_id")
+            if isinstance(sid, str) and sid.strip():
+                session_id = sid.strip()
+        elif isinstance(structured, list):
+            for item in structured:
+                if isinstance(item, dict):
+                    sid = item.get("session_id") or item.get("conversation_id")
+                    if isinstance(sid, str) and sid.strip():
+                        session_id = sid.strip()
+                        break
+        return ParsedOutput(text=text, structured_json=structured, session_id=session_id)
 
     async def terminate(self, process: asyncio.subprocess.Process) -> None:
         """Terminate a running subprocess safely."""

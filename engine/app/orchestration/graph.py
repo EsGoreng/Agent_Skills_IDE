@@ -6,7 +6,18 @@ from collections import defaultdict, deque
 from dataclasses import dataclass, field
 from typing import Any, Literal
 
-NodeType = Literal["prompt", "skill", "agent", "script", "approval", "condition", "merge", "group"]
+NodeType = Literal[
+    "prompt",
+    "skill",
+    "agent",
+    "script",
+    "approval",
+    "condition",
+    "merge",
+    "foreach",
+    "loop",
+    "group",
+]
 
 VALID_NODE_TYPES: set[str] = {
     "prompt",
@@ -16,6 +27,8 @@ VALID_NODE_TYPES: set[str] = {
     "approval",
     "condition",
     "merge",
+    "foreach",
+    "loop",
     "group",
 }
 
@@ -27,6 +40,8 @@ EXECUTION_NODE_TYPES: set[str] = {
     "approval",
     "condition",
     "merge",
+    "foreach",
+    "loop",
 }
 
 VALID_OUTPUT_PORTS: dict[str, set[str]] = {
@@ -37,17 +52,23 @@ VALID_OUTPUT_PORTS: dict[str, set[str]] = {
     "approval": {"output"},
     "condition": {"true", "false"},
     "merge": {"output"},
+    "foreach": {"output"},
+    "loop": {"body", "done"},
 }
 
 VALID_OUTPUT_FIELDS: dict[str, set[str]] = {
     "prompt": {"text", "prompt", "result", "artifacts", "*"},
-    "skill": {"text", "json", "exit_code", "artifacts", "stdout", "result", "*"},
-    "agent": {"text", "json", "exit_code", "artifacts", "stdout", "result", "*"},
-    "script": {"text", "json", "exit_code", "artifacts", "stdout", "stderr", "result", "*"},
+    "skill": {"text", "json", "exit_code", "artifacts", "stdout", "result", "summary", "session_id", "shared", "*"},
+    "agent": {"text", "json", "exit_code", "artifacts", "stdout", "result", "summary", "session_id", "shared", "*"},
+    "script": {"text", "json", "exit_code", "artifacts", "stdout", "stderr", "result", "shared", "*"},
     "approval": {"approved", "decision", "comment", "text", "result", "*"},
     "condition": {"matched", "branch", "result", "text", "json", "*"},
-    "merge": {"merged", "items", "text", "json", "result", "*"},
+    "merge": {"merged", "items", "text", "json", "artifacts", "result", "*"},
+    "foreach": {"items", "count", "results", "text", "json", "artifacts", "result", "item", "index", "total", "*"},
+    "loop": {"iteration", "iterations_run", "converged", "history", "text", "json", "artifacts", "result", "*"},
 }
+
+BLACKBOARD_MAPPING_ROOTS: set[str] = {"nodes", "shared", "pipeline_input"}
 
 
 @dataclass(frozen=True)
@@ -217,7 +238,11 @@ def validate_pipeline_graph(
             valid_fields = VALID_OUTPUT_FIELDS.get(src.node_type, {"*"})
             for target_key, source_field in edge.mapping.items():
                 field_name = str(source_field).split(".", 1)[0].strip()
-                if field_name and field_name not in valid_fields:
+                if (
+                    field_name
+                    and field_name not in valid_fields
+                    and field_name not in BLACKBOARD_MAPPING_ROOTS
+                ):
                     errors.append(
                         GraphIssue(
                             severity="error",
@@ -366,6 +391,62 @@ def validate_pipeline_graph(
                         node_id=node.id,
                     )
                 )
+
+        elif node.node_type == "foreach":
+            if (
+                not in_edges
+                and not has_default_input
+                and not isinstance(cfg.get("items"), list)
+            ):
+                warnings.append(
+                    GraphIssue(
+                        severity="warning",
+                        code="foreach_missing_source",
+                        message=f"ForEach node '{node.name}' has no incoming edge, default input, or static items list.",
+                        node_id=node.id,
+                    )
+                )
+
+        elif node.node_type == "loop":
+            max_iter = cfg.get("max_iterations", 3)
+            try:
+                max_iter_int = int(max_iter)
+            except (TypeError, ValueError):
+                max_iter_int = 0
+            if max_iter_int < 1 or max_iter_int > 50:
+                errors.append(
+                    GraphIssue(
+                        severity="error",
+                        code="invalid_loop_max_iterations",
+                        message=f"Loop node '{node.name}' max_iterations must be between 1 and 50.",
+                        node_id=node.id,
+                    )
+                )
+            body_starts = [e.target_node_id for e in outgoing.get(node.id, []) if e.source_handle == "body"]
+            done_starts = [e.target_node_id for e in outgoing.get(node.id, []) if e.source_handle == "done"]
+            if body_starts and done_starts:
+                def _reachable(starts: list[str]) -> set[str]:
+                    seen: set[str] = set()
+                    dq = deque(starts)
+                    while dq:
+                        cur = dq.popleft()
+                        if cur in seen:
+                            continue
+                        seen.add(cur)
+                        for oe in outgoing.get(cur, []):
+                            dq.append(oe.target_node_id)
+                    return seen
+
+                overlap = _reachable(body_starts) & _reachable(done_starts)
+                if overlap:
+                    errors.append(
+                        GraphIssue(
+                            severity="error",
+                            code="loop_body_done_overlap",
+                            message=f"Loop node '{node.name}' body branch cannot connect into its done branch.",
+                            node_id=node.id,
+                        )
+                    )
 
     return GraphValidationResult(
         valid=len(errors) == 0,

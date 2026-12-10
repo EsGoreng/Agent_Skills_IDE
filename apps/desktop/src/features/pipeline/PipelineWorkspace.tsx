@@ -247,6 +247,8 @@ function PipelineCanvasInner({
         approval: "Human Approval",
         condition: "Condition",
         merge: "Merge",
+        foreach: "ForEach",
+        loop: "Loop",
         group: "Node Group",
       };
       const newNode: VspFlowNode = {

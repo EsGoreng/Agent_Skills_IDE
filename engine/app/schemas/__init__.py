@@ -315,7 +315,18 @@ class SkillTestResponse(BaseModel):
     log_entry: ProviderLogEntry
 
 
-PipelineNodeType = Literal["prompt", "skill", "agent", "script", "approval", "condition", "merge", "group"]
+PipelineNodeType = Literal[
+    "prompt",
+    "skill",
+    "agent",
+    "script",
+    "approval",
+    "condition",
+    "merge",
+    "foreach",
+    "loop",
+    "group",
+]
 
 
 class PipelineNodeSchema(BaseModel):
@@ -425,6 +436,11 @@ class ExecutionStartRequest(BaseModel):
 
 
 class ExecutionResumeRequest(BaseModel):
+    retry_failed: bool = True
+
+
+class ExecutionRerunRequest(BaseModel):
+    from_node_id: str | None = None
     retry_failed: bool = True
 
 

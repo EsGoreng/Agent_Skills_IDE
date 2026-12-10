@@ -229,6 +229,8 @@ export type PipelineNodeType =
   | "approval"
   | "condition"
   | "merge"
+  | "foreach"
+  | "loop"
   | "group";
 
 export interface PipelineNodeData {

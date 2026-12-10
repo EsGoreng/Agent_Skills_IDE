@@ -9,7 +9,9 @@ import {
   GitFork,
   GitMerge,
   Layers,
+  ListTree,
   MessageSquareText,
+  Repeat,
   ShieldCheck,
 } from "lucide-react";
 import type { FlowNodePayload } from "@/features/pipeline/pipeline-utils";
@@ -26,6 +28,8 @@ const NODE_STYLE: Record<
   approval: { badge: "APPROVAL", accent: "border-emerald-500/50", icon: ShieldCheck },
   condition: { badge: "CONDITION", accent: "border-violet-500/50", icon: GitFork },
   merge: { badge: "MERGE", accent: "border-slate-400/50", icon: GitMerge },
+  foreach: { badge: "FOREACH", accent: "border-orange-500/50", icon: ListTree },
+  loop: { badge: "LOOP", accent: "border-fuchsia-500/50", icon: Repeat },
 };
 
 export function PipelineNodeCard({ data, selected }: NodeProps) {
@@ -82,6 +86,24 @@ export function PipelineNodeCard({ data, selected }: NodeProps) {
             position={Position.Right}
             style={{ top: "74%" }}
             className="!h-2.5 !w-2.5 !border-[#0b0e14] !bg-amber-400"
+          />
+        </div>
+      ) : payload.nodeType === "loop" ? (
+        <div className="mt-2 flex items-center justify-end gap-2 text-[10px] font-mono text-slate-400">
+          <span>body / done</span>
+          <Handle
+            type="source"
+            id="body"
+            position={Position.Right}
+            style={{ top: "36%" }}
+            className="!h-2.5 !w-2.5 !border-[#0b0e14] !bg-fuchsia-400"
+          />
+          <Handle
+            type="source"
+            id="done"
+            position={Position.Right}
+            style={{ top: "74%" }}
+            className="!h-2.5 !w-2.5 !border-[#0b0e14] !bg-emerald-400"
           />
         </div>
       ) : (

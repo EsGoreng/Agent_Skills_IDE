@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import defaultdict, deque
 from pathlib import Path
 from typing import Any
 
@@ -13,7 +14,8 @@ from app.core.filesystem import PathTraversalError, resolve_within_root
 from app.models import Approval, Execution, NodeExecution
 from app.models.base import utc_now
 from app.orchestration.checkpoint import ExecutionCheckpoint, load_checkpoint, save_checkpoint
-from app.orchestration.scheduler import execution_scheduler
+from app.orchestration.context import load_execution_context, save_execution_context
+from app.orchestration.scheduler import _compute_managed_scopes, execution_scheduler
 from app.repositories.execution_repository import ExecutionRepository
 from app.repositories.pipeline_repository import PipelineRepository
 from app.repositories.project_repository import ProjectRepository
@@ -258,6 +260,136 @@ class ExecutionService:
         loaded = self.executions.get(execution_id)
         assert loaded is not None
         return self._to_detail(project.root_path, loaded)
+
+    def rerun_execution(
+        self,
+        project_id: str,
+        execution_id: str,
+        *,
+        from_node_id: str | None = None,
+        retry_failed: bool = True,
+    ) -> ExecutionDetailResponse:
+        project = self._require_project(project_id)
+        ex = self.executions.get(execution_id)
+        if not ex or not ex.pipeline or ex.pipeline.project_id != project_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution not found.")
+
+        if ex.status in {"running", "cancelling"}:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail=f"Cannot re-run execution while it is '{ex.status}'.",
+            )
+
+        pending_approvals = [
+            ap
+            for ne in ex.node_executions
+            for ap in ne.approvals
+            if ap.status == "pending"
+        ]
+        if pending_approvals:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Cannot re-run while a Human Approval decision is still pending.",
+            )
+
+        exec_nodes = [n for n in ex.pipeline.nodes if n.node_type != "group"]
+        node_ids = {n.id for n in exec_nodes}
+        edges = list(ex.pipeline.edges)
+
+        outgoing: dict[str, list[str]] = defaultdict(list)
+        for edge in edges:
+            outgoing[edge.source_node_id].append(edge.target_node_id)
+
+        foreach_scopes, loop_scopes, _ = _compute_managed_scopes(exec_nodes, edges)
+
+        reset_ids: set[str] = set()
+        if from_node_id:
+            if from_node_id not in node_ids:
+                raise HTTPException(
+                    status_code=status.HTTP_404_NOT_FOUND,
+                    detail=f"Node '{from_node_id}' not found in pipeline.",
+                )
+            seeds = [from_node_id]
+        else:
+            target_statuses = {"failed", "cancelled", "skipped"} if retry_failed else {"cancelled", "skipped"}
+            seeds = [ne.node_id for ne in ex.node_executions if ne.status in target_statuses]
+            if not seeds:
+                seeds = [ne.node_id for ne in ex.node_executions if ne.status != "succeeded"]
+
+        # If a seed is inside a foreach/loop scope, also include its owning controller
+        for ctrl_id, scope in {**foreach_scopes, **loop_scopes}.items():
+            if any(s in scope for s in seeds) and ctrl_id not in seeds:
+                seeds.append(ctrl_id)
+
+        dq: deque[str] = deque(seeds)
+        while dq:
+            nid = dq.popleft()
+            if nid in reset_ids:
+                continue
+            reset_ids.add(nid)
+            for child in outgoing.get(nid, []):
+                dq.append(child)
+            for sub in foreach_scopes.get(nid, set()) | loop_scopes.get(nid, set()):
+                dq.append(sub)
+
+        for ne in ex.node_executions:
+            if ne.node_id in reset_ids:
+                ne.status = "pending"
+                ne.started_at = None
+                ne.finished_at = None
+                ne.process_id = None
+                ne.output_data = {}
+
+        ex.status = "paused"
+        ex.finished_at = None
+        ex.error_message = None
+        self.db.commit()
+
+        # Sync checkpoint & blackboard context with preserved succeeded nodes
+        ctx_store = load_execution_context(
+            project.root_path,
+            execution_id,
+            pipeline_id=ex.pipeline_id,
+            pipeline_input=dict(ex.input_data or {}),
+        )
+        for rid in reset_ids:
+            ctx_store.nodes.pop(rid, None)
+        save_execution_context(project.root_path, ctx_store)
+
+        save_checkpoint(
+            project.root_path,
+            ExecutionCheckpoint(
+                execution_id=execution_id,
+                pipeline_id=ex.pipeline_id,
+                status="paused",
+                node_states={
+                    ne.node_id: {
+                        "status": ne.status,
+                        "output_data": dict(ne.output_data or {}),
+                    }
+                    for ne in ex.node_executions
+                },
+            ),
+        )
+
+        settings = ProjectService(self.db).get_settings(project_id)
+        execution_scheduler.launch(execution_id, max_concurrency=settings.max_concurrency or 4)
+        loaded = self.executions.get(execution_id)
+        assert loaded is not None
+        return self._to_detail(project.root_path, loaded)
+
+    def get_execution_context(self, project_id: str, execution_id: str) -> dict[str, Any]:
+        project = self._require_project(project_id)
+        ex = self.executions.get(execution_id)
+        if not ex or not ex.pipeline or ex.pipeline.project_id != project_id:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution not found.")
+        store = load_execution_context(
+            project.root_path,
+            execution_id,
+            pipeline_id=ex.pipeline_id,
+            pipeline_input=dict(ex.input_data or {}),
+        )
+        return store.to_dict()
 
     def mark_paused_as_failed(self, project_id: str, execution_id: str) -> ExecutionDetailResponse:
         project = self._require_project(project_id)

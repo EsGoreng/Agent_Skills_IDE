@@ -625,6 +625,15 @@ export function IdeShell() {
                 setSelectedExecution(detail);
                 await refreshExecutions(activeProjectId);
               }}
+              onRerunExecution={async (executionId, fromNodeId = null) => {
+                if (!activeProjectId) return;
+                const detail = await vspApi.rerunExecution(activeProjectId, executionId, {
+                  from_node_id: fromNodeId,
+                  retry_failed: true,
+                });
+                setSelectedExecution(detail);
+                await refreshExecutions(activeProjectId);
+              }}
               onFailPausedExecution={async (executionId) => {
                 if (!activeProjectId) return;
                 const detail = await vspApi.failPausedExecution(activeProjectId, executionId);

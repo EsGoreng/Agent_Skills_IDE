@@ -35,25 +35,55 @@ export const NODE_PALETTE: {
   { type: "approval", label: "Human Approval", summary: "Pause for decision" },
   { type: "condition", label: "Condition", summary: "Branch true / false" },
   { type: "merge", label: "Merge", summary: "Join parallel branches" },
+  { type: "foreach", label: "ForEach", summary: "Fan-out per item batch" },
+  { type: "loop", label: "Loop", summary: "Bounded QA / retry loop" },
   { type: "group", label: "Group", summary: "Visual node container" },
 ];
 
 export function defaultConfigForNodeType(type: PipelineNodeType): Record<string, unknown> {
   switch (type) {
     case "prompt":
-      return { prompt: "" };
+      return { prompt: "", cache_enabled: false };
     case "skill":
-      return { timeout_seconds: 120, retry_count: 0, retry_delay_seconds: 5, continue_on_error: false };
+      return {
+        timeout_seconds: 120,
+        retry_count: 0,
+        retry_delay_seconds: 5,
+        continue_on_error: false,
+        context_mode: "compact",
+        output_format: "text",
+        cache_enabled: false,
+      };
     case "agent":
-      return { prompt: "", timeout_seconds: 120, retry_count: 0, retry_delay_seconds: 5, continue_on_error: false };
+      return {
+        prompt: "",
+        timeout_seconds: 120,
+        retry_count: 0,
+        retry_delay_seconds: 5,
+        continue_on_error: false,
+        context_mode: "compact",
+        output_format: "text",
+        cache_enabled: false,
+      };
     case "script":
-      return { script_path: "", interpreter: "python", args: [], timeout_seconds: 60, continue_on_error: false };
+      return {
+        script_path: "",
+        interpreter: "python",
+        args: [],
+        timeout_seconds: 60,
+        continue_on_error: false,
+        cache_enabled: false,
+      };
     case "approval":
       return { message: "Review upstream output before continuing.", require_comment: false };
     case "condition":
       return { expression: "input.exit_code == 0" };
     case "merge":
       return { strategy: "wait_all" };
+    case "foreach":
+      return { items_path: "json.items", max_parallel: 2 };
+    case "loop":
+      return { max_iterations: 3, until_expression: "" };
     case "group":
       return { width: 420, height: 260 };
   }
@@ -130,7 +160,13 @@ export function apiEdgesToFlow(apiEdges: PipelineEdgeData[]): VspFlowEdge[] {
     target: e.target_node_id,
     sourceHandle: e.source_handle || "output",
     targetHandle: e.target_handle || "input",
-    label: e.source_handle === "true" || e.source_handle === "false" ? e.source_handle : undefined,
+    label:
+      e.source_handle === "true" ||
+      e.source_handle === "false" ||
+      e.source_handle === "body" ||
+      e.source_handle === "done"
+        ? e.source_handle
+        : undefined,
     data: { mapping: e.mapping ?? {} },
   }));
 }
@@ -164,6 +200,8 @@ export function isValidFlowConnection(
 
   if (src.data.nodeType === "condition") {
     if (srcHandle !== "true" && srcHandle !== "false") return false;
+  } else if (src.data.nodeType === "loop") {
+    if (srcHandle !== "body" && srcHandle !== "done") return false;
   } else if (srcHandle !== "output") {
     return false;
   }

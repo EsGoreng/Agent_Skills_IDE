@@ -34,6 +34,7 @@ interface ExecutionsWorkspaceProps {
   onRefreshExecutions: () => Promise<void>;
   onCancelExecution: (executionId: string) => Promise<void>;
   onResumeExecution: (executionId: string, retryFailed?: boolean) => Promise<void>;
+  onRerunExecution?: (executionId: string, fromNodeId?: string | null) => Promise<void>;
   onFailPausedExecution: (executionId: string) => Promise<void>;
   onDecideApproval: (
     approvalId: string,
@@ -77,6 +78,7 @@ export function ExecutionsWorkspace({
   onRefreshExecutions,
   onCancelExecution,
   onResumeExecution,
+  onRerunExecution,
   onFailPausedExecution,
   onDecideApproval,
   onLoadNodeLogs,
@@ -272,6 +274,19 @@ export function ExecutionsWorkspace({
                   </>
                 ) : null}
 
+                {onRerunExecution &&
+                ["failed", "cancelled", "succeeded", "paused"].includes(selectedExecution.status) &&
+                executionPendingApprovals.length === 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => void onRerunExecution(selectedExecution.id, null)}
+                    className="flex items-center gap-1.5 rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-xs font-medium text-sky-200 hover:bg-sky-500/25"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Re-run Failed
+                  </button>
+                ) : null}
+
                 {["pending", "running", "paused"].includes(selectedExecution.status) ? (
                   <button
                     type="button"
@@ -356,6 +371,21 @@ export function ExecutionsWorkspace({
                           Type: {selectedNodeExec.node_type} • Status: {selectedNodeExec.status}
                         </p>
                       </div>
+                      {onRerunExecution &&
+                      ["failed", "cancelled", "succeeded", "paused"].includes(
+                        selectedExecution.status,
+                      ) &&
+                      executionPendingApprovals.length === 0 ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onRerunExecution(selectedExecution.id, selectedNodeExec.node_id)
+                          }
+                          className="rounded border border-sky-500/40 bg-sky-500/15 px-2.5 py-1 text-[11px] font-medium text-sky-200 hover:bg-sky-500/25"
+                        >
+                          Re-run From This Node
+                        </button>
+                      ) : null}
                     </div>
 
                     <div>

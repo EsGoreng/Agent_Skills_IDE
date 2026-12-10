@@ -151,22 +151,25 @@ export function NodeInspectorPanel({
                 placeholder="target field"
                 className="h-7 font-mono text-xs"
               />
-              <Select value={newMapSource} onValueChange={setNewMapSource}>
-                <SelectTrigger aria-label="Source output field" size="sm" className="w-full font-mono text-xs">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectGroup>
-                    <SelectItem value="text">text</SelectItem>
-                    <SelectItem value="json">json</SelectItem>
-                    <SelectItem value="exit_code">exit_code</SelectItem>
-                    <SelectItem value="artifacts">artifacts</SelectItem>
-                    <SelectItem value="stdout">stdout</SelectItem>
-                    <SelectItem value="result">result</SelectItem>
-                    <SelectItem value="*">*</SelectItem>
-                  </SelectGroup>
-                </SelectContent>
-              </Select>
+              <Input
+                aria-label="Source output field"
+                list={`${uid}-map-sources`}
+                value={newMapSource}
+                onChange={(e) => setNewMapSource(e.target.value)}
+                placeholder="text / nodes.id.text"
+                className="h-7 font-mono text-xs"
+              />
+              <datalist id={`${uid}-map-sources`}>
+                <option value="text" />
+                <option value="json" />
+                <option value="summary" />
+                <option value="shared" />
+                <option value="artifacts" />
+                <option value="exit_code" />
+                <option value="stdout" />
+                <option value="result" />
+                <option value="*" />
+              </datalist>
             </div>
             {mapError ? <FieldError>{mapError}</FieldError> : null}
           </Field>
@@ -431,6 +434,147 @@ export function NodeInspectorPanel({
           </Field>
         ) : null}
 
+        {d.nodeType === "skill" || d.nodeType === "agent" ? (
+          <>
+            <div className="grid grid-cols-2 gap-2.5">
+              <Field>
+                <FieldLabel htmlFor={`${uid}-ctx-mode`} className="text-xs">
+                  Context Mode
+                </FieldLabel>
+                <Select
+                  value={String(cfg.context_mode ?? "compact")}
+                  onValueChange={(value) => patchConfig({ context_mode: value })}
+                >
+                  <SelectTrigger id={`${uid}-ctx-mode`} size="sm" className="w-full text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="compact">compact (Token Saver)</SelectItem>
+                      <SelectItem value="mapped">mapped (Mappings Only)</SelectItem>
+                      <SelectItem value="full">full (All Context)</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+
+              <Field>
+                <FieldLabel htmlFor={`${uid}-out-fmt`} className="text-xs">
+                  Output Format
+                </FieldLabel>
+                <Select
+                  value={String(cfg.output_format ?? "text")}
+                  onValueChange={(value) => patchConfig({ output_format: value })}
+                >
+                  <SelectTrigger id={`${uid}-out-fmt`} size="sm" className="w-full text-xs">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectGroup>
+                      <SelectItem value="text">text</SelectItem>
+                      <SelectItem value="json">json (Structured)</SelectItem>
+                    </SelectGroup>
+                  </SelectContent>
+                </Select>
+              </Field>
+            </div>
+
+            <Field>
+              <FieldLabel htmlFor={`${uid}-resume-node`} className="text-xs">
+                Resume CLI Session From
+              </FieldLabel>
+              <Select
+                value={String(cfg.resume_from_node_id ?? UNSET_SELECT)}
+                onValueChange={(value) =>
+                  patchConfig({ resume_from_node_id: value === UNSET_SELECT ? "" : value })
+                }
+              >
+                <SelectTrigger id={`${uid}-resume-node`} size="sm" className="w-full text-xs">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectGroup>
+                    <SelectItem value={UNSET_SELECT}>Fresh Session (Recommended)</SelectItem>
+                    {allNodes
+                      .filter(
+                        (n) =>
+                          n.id !== selectedNode.id &&
+                          (n.data.nodeType === "skill" || n.data.nodeType === "agent"),
+                      )
+                      .map((n) => (
+                        <SelectItem key={n.id} value={n.id}>
+                          {n.data.label}
+                        </SelectItem>
+                      ))}
+                  </SelectGroup>
+                </SelectContent>
+              </Select>
+            </Field>
+          </>
+        ) : null}
+
+        {d.nodeType === "foreach" ? (
+          <>
+            <Field>
+              <FieldLabel htmlFor={`${uid}-items-path`} className="text-xs">
+                Items Path (in input)
+              </FieldLabel>
+              <Input
+                id={`${uid}-items-path`}
+                value={String(cfg.items_path ?? "json.items")}
+                onChange={(e) => patchConfig({ items_path: e.target.value })}
+                placeholder="json.clips or items"
+                className="h-8 font-mono text-xs"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${uid}-max-par`} className="text-xs">
+                Max Parallel Items
+              </FieldLabel>
+              <Input
+                id={`${uid}-max-par`}
+                type="number"
+                min={1}
+                max={16}
+                value={Number(cfg.max_parallel ?? 2)}
+                onChange={(e) => patchConfig({ max_parallel: Number(e.target.value) })}
+                className="h-8 text-xs"
+              />
+            </Field>
+          </>
+        ) : null}
+
+        {d.nodeType === "loop" ? (
+          <>
+            <Field>
+              <FieldLabel htmlFor={`${uid}-max-iter`} className="text-xs">
+                Max Iterations (1-50)
+              </FieldLabel>
+              <Input
+                id={`${uid}-max-iter`}
+                type="number"
+                min={1}
+                max={50}
+                value={Number(cfg.max_iterations ?? 3)}
+                onChange={(e) => patchConfig({ max_iterations: Number(e.target.value) })}
+                className="h-8 text-xs"
+              />
+            </Field>
+            <Field>
+              <FieldLabel htmlFor={`${uid}-until-expr`} className="text-xs">
+                Stop Condition (optional)
+              </FieldLabel>
+              <Input
+                id={`${uid}-until-expr`}
+                value={String(cfg.until_expression ?? "")}
+                onChange={(e) => patchConfig({ until_expression: e.target.value })}
+                placeholder="input.json.passed == true"
+                className="h-8 font-mono text-xs"
+              />
+            </Field>
+          </>
+        ) : null}
+
         {d.nodeType === "merge" ? (
           <Field>
             <FieldLabel htmlFor={`${uid}-merge`} className="text-xs">
@@ -456,7 +600,27 @@ export function NodeInspectorPanel({
 
         {d.nodeType !== "group" &&
         d.nodeType !== "approval" &&
+        d.nodeType !== "foreach" &&
+        d.nodeType !== "loop" ? (
+          <Field orientation="horizontal">
+            <Checkbox
+              id={`${uid}-cache-enabled`}
+              checked={Boolean(cfg.cache_enabled)}
+              onCheckedChange={(checked) => patchConfig({ cache_enabled: checked === true })}
+            />
+            <FieldContent>
+              <FieldLabel htmlFor={`${uid}-cache-enabled`} className="text-xs font-normal">
+                Enable Step Cache (skip when inputs match)
+              </FieldLabel>
+            </FieldContent>
+          </Field>
+        ) : null}
+
+        {d.nodeType !== "group" &&
+        d.nodeType !== "approval" &&
         d.nodeType !== "merge" &&
+        d.nodeType !== "foreach" &&
+        d.nodeType !== "loop" &&
         d.nodeType !== "prompt" ? (
           <>
             <Separator />

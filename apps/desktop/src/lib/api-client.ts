@@ -425,6 +425,21 @@ export const vspApi = {
       body: JSON.stringify({ retry_failed: retryFailed }),
     }),
 
+  rerunExecution: (
+    projectId: string,
+    executionId: string,
+    payload: { from_node_id?: string | null; retry_failed?: boolean } = {},
+  ) =>
+    apiFetch<ExecutionDetail>(`/api/v1/projects/${projectId}/executions/${executionId}/rerun`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  getExecutionContext: (projectId: string, executionId: string) =>
+    apiFetch<Record<string, unknown>>(
+      `/api/v1/projects/${projectId}/executions/${executionId}/context`,
+    ),
+
   failPausedExecution: (projectId: string, executionId: string) =>
     apiFetch<ExecutionDetail>(`/api/v1/projects/${projectId}/executions/${executionId}/fail`, {
       method: "POST",

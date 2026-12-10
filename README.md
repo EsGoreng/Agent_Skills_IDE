@@ -14,6 +14,10 @@ scripts/         Bundle staging utilities for production packaging
 - **Local API Security**: The Python engine binds strictly to `127.0.0.1` on an ephemeral port (`--port 0`), enforces a per-session random Bearer token injected by Tauri, and restricts CORS to trusted origins.
 - **Portable Workspace Truth**: Project configs (`.vsp/config.yaml`), skills (`skills/<slug>/SKILL.md`), and pipelines (`pipelines/*.yaml`) live on the filesystem so projects can be moved across machines and re-indexed without the original SQLite database.
 
+## Documentation
+
+- [Workflow & Execution Engine Guide (ID)](docs/WORKFLOW_GUIDE.md): Complete guide for users and AI agents covering DAG architecture, node types (`prompt`, `skill`, `agent`, `script`, `condition`, `merge`, `foreach`, `loop`, `approval`), Execution Blackboard (`context.json`), pass-by-reference (`VSP_NODE_INPUT_FILE`), token optimization, step caching, and partial re-runs.
+
 ## Development Setup
 
 ### Prerequisites
