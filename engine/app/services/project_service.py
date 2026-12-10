@@ -382,6 +382,9 @@ class ProjectService:
         pipelines_dir.mkdir(parents=True, exist_ok=True)
         discovered_pipeline_paths: set[str] = set()
         indexed_pipelines = 0
+        from app.services.pipeline_service import PipelineService, parse_pipeline_payload
+
+        pipeline_service = PipelineService(self.db)
         for pipeline_file in sorted(
             list(pipelines_dir.glob("*.yaml")) + list(pipelines_dir.glob("*.yml"))
         ):
@@ -391,11 +394,9 @@ class ProjectService:
                 data = yaml.safe_load(resolved_pipe.read_text(encoding="utf-8")) or {}
             except yaml.YAMLError:
                 data = {}
-            if not isinstance(data, dict):
-                data = {}
-            pipe_name = str(data.get("name") or resolved_pipe.stem)
-            pipe_desc = str(data.get("description") or "")
-            pipe_ver = str(data.get("version") or "0.1.0")
+            pipe_name, pipe_desc, pipe_ver, parsed_nodes, parsed_edges = parse_pipeline_payload(
+                data, fallback_name=resolved_pipe.stem
+            )
 
             existing_pipe = self.db.scalar(
                 select(Pipeline).where(
@@ -404,19 +405,24 @@ class ProjectService:
                 )
             )
             if existing_pipe is None:
-                self.db.add(
-                    Pipeline(
-                        project_id=project.id,
-                        name=pipe_name,
-                        description=pipe_desc,
-                        definition_path=str(resolved_pipe),
-                        version=pipe_ver,
-                    )
+                existing_pipe = Pipeline(
+                    project_id=project.id,
+                    name=pipe_name,
+                    description=pipe_desc,
+                    definition_path=str(resolved_pipe),
+                    version=pipe_ver,
                 )
+                self.db.add(existing_pipe)
+                self.db.flush()
             else:
                 existing_pipe.name = pipe_name
                 existing_pipe.description = pipe_desc
                 existing_pipe.version = pipe_ver
+                self.db.flush()
+
+            pipeline_service.sync_pipeline_db_rows(
+                project.id, existing_pipe, parsed_nodes, parsed_edges
+            )
             indexed_pipelines += 1
 
         for existing_pipe in list(

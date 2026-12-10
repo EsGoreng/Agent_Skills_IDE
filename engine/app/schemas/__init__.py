@@ -310,3 +310,107 @@ class SkillTestResponse(BaseModel):
     stdout: str
     stderr: str
     log_entry: ProviderLogEntry
+
+
+PipelineNodeType = Literal["skill", "agent", "script", "approval", "condition", "merge", "group"]
+
+
+class PipelineNodeSchema(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    node_type: PipelineNodeType
+    name: str = Field(min_length=1, max_length=255)
+    skill_id: str | None = None
+    provider_id: str | None = None
+    position_x: float = 0.0
+    position_y: float = 0.0
+    config: dict[str, Any] = Field(default_factory=dict)
+
+
+class PipelineEdgeSchema(BaseModel):
+    id: str = Field(min_length=1, max_length=64)
+    source_node_id: str = Field(min_length=1, max_length=64)
+    target_node_id: str = Field(min_length=1, max_length=64)
+    source_handle: str = Field(default="output", min_length=1, max_length=128)
+    target_handle: str = Field(default="input", min_length=1, max_length=128)
+    mapping: dict[str, Any] = Field(default_factory=dict)
+
+
+class PipelineGraphIssueSchema(BaseModel):
+    severity: Literal["error", "warning"]
+    code: str
+    message: str
+    node_id: str | None = None
+    edge_id: str | None = None
+
+
+class PipelineValidationResponse(BaseModel):
+    valid: bool
+    errors: list[PipelineGraphIssueSchema] = Field(default_factory=list)
+    warnings: list[PipelineGraphIssueSchema] = Field(default_factory=list)
+    topological_order: list[str] = Field(default_factory=list)
+
+
+class PipelineSummaryResponse(BaseModel):
+    id: str
+    project_id: str
+    slug: str
+    name: str
+    description: str
+    definition_path: str
+    relative_path: str
+    version: str
+    created_at: datetime
+    node_count: int = 0
+    edge_count: int = 0
+    valid: bool = True
+
+
+class PipelineDocumentResponse(BaseModel):
+    id: str
+    project_id: str
+    slug: str
+    name: str
+    description: str
+    definition_path: str
+    relative_path: str
+    version: str
+    created_at: datetime
+    nodes: list[PipelineNodeSchema] = Field(default_factory=list)
+    edges: list[PipelineEdgeSchema] = Field(default_factory=list)
+    validation: PipelineValidationResponse
+    raw_yaml: str = ""
+
+
+class PipelineCreateRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    description: str = Field(default="", max_length=4000)
+    version: str = Field(default="0.1.0", max_length=64)
+    slug: str | None = Field(default=None, max_length=128)
+
+
+class PipelineSaveRequest(BaseModel):
+    name: str = Field(min_length=1, max_length=255)
+    description: str = Field(default="", max_length=4000)
+    version: str = Field(default="0.1.0", max_length=64)
+    nodes: list[PipelineNodeSchema] = Field(default_factory=list)
+    edges: list[PipelineEdgeSchema] = Field(default_factory=list)
+
+
+class PipelineValidateRequest(BaseModel):
+    nodes: list[PipelineNodeSchema] = Field(default_factory=list)
+    edges: list[PipelineEdgeSchema] = Field(default_factory=list)
+
+
+class PipelineImportRequest(BaseModel):
+    format: Literal["yaml", "json"] = "yaml"
+    content: str = Field(min_length=1)
+    slug: str | None = Field(default=None, max_length=128)
+    overwrite: bool = False
+
+
+class PipelineExportResponse(BaseModel):
+    pipeline_id: str
+    name: str
+    format: Literal["yaml", "json"]
+    content: str
+    filename: str

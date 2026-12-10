@@ -218,3 +218,86 @@ export interface SkillTestResult {
   stderr: string;
   log_entry: ProviderLogEntry;
 }
+
+export type PipelineNodeType =
+  | "skill"
+  | "agent"
+  | "script"
+  | "approval"
+  | "condition"
+  | "merge"
+  | "group";
+
+export interface PipelineNodeData {
+  id: string;
+  node_type: PipelineNodeType;
+  name: string;
+  skill_id: string | null;
+  provider_id: string | null;
+  position_x: number;
+  position_y: number;
+  config: Record<string, unknown>;
+}
+
+export interface PipelineEdgeData {
+  id: string;
+  source_node_id: string;
+  target_node_id: string;
+  source_handle: string;
+  target_handle: string;
+  mapping: Record<string, string>;
+}
+
+export interface PipelineGraphIssue {
+  severity: "error" | "warning";
+  code: string;
+  message: string;
+  node_id: string | null;
+  edge_id: string | null;
+}
+
+export interface PipelineValidationResult {
+  valid: boolean;
+  errors: PipelineGraphIssue[];
+  warnings: PipelineGraphIssue[];
+  topological_order: string[];
+}
+
+export interface PipelineSummary {
+  id: string;
+  project_id: string;
+  slug: string;
+  name: string;
+  description: string;
+  definition_path: string;
+  relative_path: string;
+  version: string;
+  created_at: string;
+  node_count: number;
+  edge_count: number;
+  valid: boolean;
+}
+
+export interface PipelineDocument {
+  id: string;
+  project_id: string;
+  slug: string;
+  name: string;
+  description: string;
+  definition_path: string;
+  relative_path: string;
+  version: string;
+  created_at: string;
+  nodes: PipelineNodeData[];
+  edges: PipelineEdgeData[];
+  validation: PipelineValidationResult;
+  raw_yaml: string;
+}
+
+export interface PipelineExportResult {
+  pipeline_id: string;
+  name: string;
+  format: "yaml" | "json";
+  content: string;
+  filename: string;
+}

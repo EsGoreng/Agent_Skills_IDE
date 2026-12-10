@@ -19,11 +19,14 @@ import {
   ProjectSettingsModal,
 } from "@/features/projects/ProjectModals";
 import { ProjectSidebar } from "@/features/projects/ProjectSidebar";
+import { PipelineWorkspace } from "@/features/pipeline/PipelineWorkspace";
 import { ProvidersWorkspace } from "@/features/providers/ProvidersWorkspace";
 import { SkillsWorkspace } from "@/features/skills/SkillsWorkspace";
 import { vspApi } from "@/lib/api-client";
 import type { ParsedSkillModel } from "@/lib/skill-document";
 import type {
+  PipelineDocument,
+  PipelineSummary,
   ProjectSettings,
   ProjectSummary,
   ProviderInfo,
@@ -36,8 +39,8 @@ import type {
 
 const TABS: { id: WorkspaceTab; label: string; icon: React.ComponentType<{ className?: string }>; phase?: string }[] = [
   { id: "skills", label: "Skills", icon: Layers },
+  { id: "pipelines", label: "Pipelines", icon: GitBranch },
   { id: "providers", label: "Providers", icon: TerminalSquare },
-  { id: "pipelines", label: "Pipelines", icon: GitBranch, phase: "Phase 3" },
   { id: "executions", label: "Executions", icon: Activity, phase: "Phase 4" },
 ];
 
@@ -59,6 +62,9 @@ export function IdeShell() {
   const [selectedProviderId, setSelectedProviderId] = useState<string | null>(null);
   const [providerLogs, setProviderLogs] = useState<ProviderLogEntry[]>([]);
   const [detectingProviders, setDetectingProviders] = useState(false);
+
+  const [pipelines, setPipelines] = useState<PipelineSummary[]>([]);
+  const [selectedPipeline, setSelectedPipeline] = useState<PipelineDocument | null>(null);
 
   const [createProjectOpen, setCreateProjectOpen] = useState(false);
   const [openProjectModal, setOpenProjectModal] = useState<"open" | "import" | null>(null);
@@ -103,6 +109,11 @@ export function IdeShell() {
     setProviderLogs(list);
   }, []);
 
+  const refreshPipelines = useCallback(async (projectId: string) => {
+    const list = await vspApi.listPipelines(projectId);
+    setPipelines(list);
+  }, []);
+
   const bootstrap = useCallback(async () => {
     setEngineError(null);
     try {
@@ -131,11 +142,14 @@ export function IdeShell() {
       setProviders([]);
       setSelectedProviderId(null);
       setProviderLogs([]);
+      setPipelines([]);
+      setSelectedPipeline(null);
       return;
     }
     void refreshSkills(activeProjectId, searchQuery);
     void refreshProviders(activeProjectId);
-  }, [activeProjectId, engineReady, searchQuery, refreshSkills, refreshProviders]);
+    void refreshPipelines(activeProjectId);
+  }, [activeProjectId, engineReady, searchQuery, refreshSkills, refreshProviders, refreshPipelines]);
 
   useEffect(() => {
     if (!activeProjectId || !selectedProviderId || !engineReady) {
@@ -406,12 +420,61 @@ export function IdeShell() {
                 return res;
               }}
             />
+          ) : activeTab === "pipelines" ? (
+            <PipelineWorkspace
+              project={activeProject}
+              pipelines={pipelines}
+              selectedPipeline={selectedPipeline}
+              skills={skills}
+              providers={providers}
+              onSelectPipeline={(id) => {
+                if (!activeProjectId) return;
+                void vspApi.getPipeline(activeProjectId, id).then(setSelectedPipeline);
+              }}
+              onCreatePipeline={async (payload) => {
+                if (!activeProjectId) return;
+                const doc = await vspApi.createPipeline(activeProjectId, payload);
+                await refreshProjects(activeProjectId);
+                await refreshPipelines(activeProjectId);
+                setSelectedPipeline(doc);
+              }}
+              onSavePipeline={async (pipelineId, payload) => {
+                if (!activeProjectId) throw new Error("No active project.");
+                const saved = await vspApi.savePipeline(activeProjectId, pipelineId, payload);
+                setSelectedPipeline(saved);
+                await refreshPipelines(activeProjectId);
+                return saved;
+              }}
+              onDeletePipeline={async (pipelineId) => {
+                if (!activeProjectId) return;
+                await vspApi.deletePipeline(activeProjectId, pipelineId);
+                setSelectedPipeline(null);
+                await refreshProjects(activeProjectId);
+                await refreshPipelines(activeProjectId);
+              }}
+              onValidatePipeline={async (payload) => {
+                if (!activeProjectId) throw new Error("No active project.");
+                return vspApi.validatePipeline(activeProjectId, payload);
+              }}
+              onImportPipeline={async (payload) => {
+                if (!activeProjectId) return;
+                const doc = await vspApi.importPipeline(activeProjectId, payload);
+                await refreshProjects(activeProjectId);
+                await refreshPipelines(activeProjectId);
+                setSelectedPipeline(doc);
+              }}
+              onExportPipeline={async (pipelineId, format) => {
+                if (!activeProjectId) throw new Error("No active project.");
+                return vspApi.exportPipeline(activeProjectId, pipelineId, format);
+              }}
+            />
           ) : (
             <PhaseRoadmapPlaceholder tab={activeTab} />
           )}
         </main>
 
         {/* Right Inspector Panel (SRS 10.1) */}
+        {activeTab !== "pipelines" ? (
         <aside className="flex h-full w-72 shrink-0 flex-col border-l border-[#252e3f] bg-[#11161f]">
           <div className="border-b border-[#252e3f] px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
             Inspector
@@ -549,6 +612,7 @@ export function IdeShell() {
             )}
           </div>
         </aside>
+        ) : null}
       </div>
 
       {/* Project Modals */}
@@ -643,23 +707,13 @@ export function IdeShell() {
 }
 
 function PhaseRoadmapPlaceholder({ tab }: { tab: WorkspaceTab }) {
-  const meta: Record<Exclude<WorkspaceTab, "skills" | "providers">, { title: string; phase: string; summary: string }> = {
-    pipelines: {
-      title: "Visual Pipeline Designer",
-      phase: "Scheduled for Phase 3",
-      summary:
-        "Design multi-agent DAG workflows with React Flow using Skill, Agent, Script, Human Approval, Condition, and Merge nodes stored atomically as YAML.",
-    },
-    executions: {
-      title: "Execution Monitor & History",
-      phase: "Scheduled for Phase 4",
-      summary:
-        "Run sequential and parallel pipelines with real-time stdout/stderr streaming, checkpoints, retry/timeout policies, process-tree cancellation, and approval gates.",
-    },
+  if (tab !== "executions") return null;
+  const info = {
+    title: "Execution Monitor & History",
+    phase: "Scheduled for Phase 4",
+    summary:
+      "Run sequential and parallel pipelines with real-time stdout/stderr streaming, checkpoints, retry/timeout policies, process-tree cancellation, and approval gates.",
   };
-
-  if (tab === "skills" || tab === "providers") return null;
-  const info = meta[tab];
 
   return (
     <div className="flex h-full flex-1 items-center justify-center p-8">

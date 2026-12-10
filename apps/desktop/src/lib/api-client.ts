@@ -3,6 +3,12 @@ import type {
   EngineConnection,
   OutputFormat,
   PermissionProfile,
+  PipelineDocument,
+  PipelineEdgeData,
+  PipelineExportResult,
+  PipelineNodeData,
+  PipelineSummary,
+  PipelineValidationResult,
   ProjectImportResult,
   ProjectSettings,
   ProjectSummary,
@@ -318,5 +324,69 @@ export const vspApi = {
   listProviderLogs: (projectId: string, providerId: string, allProviders = false) =>
     apiFetch<ProviderLogEntry[]>(
       `/api/v1/projects/${projectId}/providers/${providerId}/logs?all_providers=${allProviders}`,
+    ),
+
+  listPipelines: (projectId: string) =>
+    apiFetch<PipelineSummary[]>(`/api/v1/projects/${projectId}/pipelines`),
+
+  getPipeline: (projectId: string, pipelineId: string) =>
+    apiFetch<PipelineDocument>(`/api/v1/projects/${projectId}/pipelines/${pipelineId}`),
+
+  createPipeline: (
+    projectId: string,
+    payload: { name: string; description: string; version: string; slug?: string },
+  ) =>
+    apiFetch<PipelineDocument>(`/api/v1/projects/${projectId}/pipelines`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  savePipeline: (
+    projectId: string,
+    pipelineId: string,
+    payload: {
+      name: string;
+      description: string;
+      version: string;
+      nodes: PipelineNodeData[];
+      edges: PipelineEdgeData[];
+    },
+  ) =>
+    apiFetch<PipelineDocument>(`/api/v1/projects/${projectId}/pipelines/${pipelineId}`, {
+      method: "PUT",
+      body: JSON.stringify(payload),
+    }),
+
+  deletePipeline: (projectId: string, pipelineId: string) =>
+    apiFetch<{ deleted: boolean }>(`/api/v1/projects/${projectId}/pipelines/${pipelineId}`, {
+      method: "DELETE",
+    }),
+
+  validatePipeline: (
+    projectId: string,
+    payload: { nodes: PipelineNodeData[]; edges: PipelineEdgeData[] },
+  ) =>
+    apiFetch<PipelineValidationResult>(`/api/v1/projects/${projectId}/pipelines/validate`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  importPipeline: (
+    projectId: string,
+    payload: {
+      format: "yaml" | "json";
+      content: string;
+      slug?: string;
+      overwrite?: boolean;
+    },
+  ) =>
+    apiFetch<PipelineDocument>(`/api/v1/projects/${projectId}/pipelines/import`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
+
+  exportPipeline: (projectId: string, pipelineId: string, format: "yaml" | "json") =>
+    apiFetch<PipelineExportResult>(
+      `/api/v1/projects/${projectId}/pipelines/${pipelineId}/export?format=${format}`,
     ),
 };
