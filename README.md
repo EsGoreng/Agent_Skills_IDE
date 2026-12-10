@@ -17,6 +17,7 @@ scripts/         Bundle staging utilities for production packaging
 ## Documentation
 
 - [Workflow & Execution Engine Guide (ID)](docs/WORKFLOW_GUIDE.md): Complete guide for users and AI agents covering DAG architecture, node types (`prompt`, `skill`, `agent`, `script`, `condition`, `merge`, `foreach`, `loop`, `approval`), Execution Blackboard (`context.json`), pass-by-reference (`VSP_NODE_INPUT_FILE`), token optimization, step caching, and partial re-runs.
+- [AI Pipeline Authoring Specification (ID)](docs/AI_PIPELINE_AUTHORING.md): Machine-oriented rules, YAML/JSON schema, port/handle contracts, output field mappings, and ready-to-import examples so AI assistants generate valid VSP workflows.
 
 ## Development Setup
 
