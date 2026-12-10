@@ -1,0 +1,63 @@
+name: VSP Cross-OS CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  verify:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri system dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev build-essential curl wget file libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "11"
+
+      - name: Setup Python and uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.13"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Python engine dependencies and run ruff + pytest
+        working-directory: engine
+        run: |
+          uv venv .venv
+          uv pip install --python .venv -e ".[dev]"
+          uv run --python .venv ruff check app tests
+          uv run --python .venv pytest -v
+
+      - name: Install frontend dependencies, lint, test, and build static export
+        run: |
+          pnpm install
+          pnpm --filter desktop lint
+          pnpm test:desktop
+          pnpm build:desktop
+
+      - name: Run Tauri Rust unit tests
+        working-directory: apps/src-tauri
+        run: cargo test --no-fail-fast

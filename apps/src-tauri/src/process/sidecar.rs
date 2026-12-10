@@ -10,6 +10,9 @@ use serde::Deserialize;
 #[cfg(target_os = "windows")]
 use std::os::windows::process::CommandExt;
 
+#[cfg(unix)]
+use std::os::unix::process::CommandExt as UnixCommandExt;
+
 #[cfg(target_os = "windows")]
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 
@@ -33,9 +36,9 @@ impl SidecarManager {
         bytes.iter().map(|b| format!("{:02x}", b)).collect()
     }
 
-    pub fn spawn_default() -> Result<Self, String> {
-        let engine_dir = resolve_engine_dir()?;
-        let python_bin = resolve_venv_python(&engine_dir)?;
+    pub fn spawn_default(resource_dir: Option<&Path>) -> Result<Self, String> {
+        let engine_dir = resolve_engine_dir(resource_dir)?;
+        let python_bin = resolve_python_executable(&engine_dir)?;
         let token = Self::generate_session_token();
         Self::spawn(&engine_dir, &python_bin, token)
     }
@@ -57,6 +60,9 @@ impl SidecarManager {
 
         #[cfg(target_os = "windows")]
         cmd.creation_flags(CREATE_NO_WINDOW);
+
+        #[cfg(unix)]
+        cmd.process_group(0);
 
         let mut child = cmd
             .spawn()
@@ -124,6 +130,13 @@ impl SidecarManager {
                     .creation_flags(CREATE_NO_WINDOW)
                     .output();
             }
+            #[cfg(unix)]
+            {
+                let pgid = format!("-{}", self.pid);
+                let _ = Command::new("kill").args(["-TERM", &pgid]).output();
+                std::thread::sleep(Duration::from_millis(250));
+                let _ = Command::new("kill").args(["-KILL", &pgid]).output();
+            }
             let _ = child.kill();
             let _ = child.wait();
         }
@@ -136,11 +149,22 @@ impl Drop for SidecarManager {
     }
 }
 
-fn resolve_engine_dir() -> Result<PathBuf, String> {
+pub fn resolve_engine_dir(resource_dir: Option<&Path>) -> Result<PathBuf, String> {
     if let Ok(explicit) = std::env::var("VSP_ENGINE_DIR") {
         let p = PathBuf::from(explicit);
         if p.join("app").join("main.py").exists() {
             return Ok(p);
+        }
+    }
+
+    if let Some(res_dir) = resource_dir {
+        let bundled = res_dir.join("resources").join("engine");
+        if bundled.join("app").join("main.py").exists() {
+            return Ok(bundled);
+        }
+        let direct = res_dir.join("engine");
+        if direct.join("app").join("main.py").exists() {
+            return Ok(direct);
         }
     }
 
@@ -166,16 +190,18 @@ fn resolve_engine_dir() -> Result<PathBuf, String> {
     Err("Could not locate 'engine/app/main.py'".to_string())
 }
 
-fn resolve_venv_python(engine_dir: &Path) -> Result<PathBuf, String> {
+fn resolve_python_executable(engine_dir: &Path) -> Result<PathBuf, String> {
     #[cfg(target_os = "windows")]
     let candidates = [
         engine_dir.join(".venv").join("Scripts").join("python.exe"),
         engine_dir.join(".venv").join("Scripts").join("python"),
+        engine_dir.join("python").join("python.exe"),
     ];
     #[cfg(not(target_os = "windows"))]
     let candidates = [
         engine_dir.join(".venv").join("bin").join("python3"),
         engine_dir.join(".venv").join("bin").join("python"),
+        engine_dir.join("python").join("bin").join("python3"),
     ];
 
     for candidate in candidates {
@@ -199,5 +225,11 @@ mod tests {
         let t2 = SidecarManager::generate_session_token();
         assert_eq!(t1.len(), 64);
         assert_ne!(t1, t2);
+    }
+
+    #[test]
+    fn resolves_engine_directory_in_workspace() {
+        let dir = resolve_engine_dir(None).expect("dev engine dir should resolve");
+        assert!(dir.join("app").join("main.py").exists());
     }
 }

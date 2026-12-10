@@ -12,13 +12,16 @@ pub struct AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let sidecar = SidecarManager::spawn_default()
-        .expect("Failed to start local Python workflow engine sidecar");
-
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .manage(AppState {
-            sidecar: Mutex::new(sidecar),
+        .setup(|app| {
+            let resource_dir = app.path().resource_dir().ok();
+            let sidecar = SidecarManager::spawn_default(resource_dir.as_deref())
+                .map_err(|e| std::io::Error::other(e))?;
+            app.manage(AppState {
+                sidecar: Mutex::new(sidecar),
+            });
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![commands::engine::get_engine_connection])
         .build(tauri::generate_context!())

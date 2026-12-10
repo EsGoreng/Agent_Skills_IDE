@@ -8,6 +8,8 @@
     "dev:desktop": "pnpm --filter desktop dev",
     "build:desktop": "pnpm --filter desktop build",
     "test:desktop": "pnpm --filter desktop test",
+    "stage:engine": "node scripts/stage-engine.mjs",
+    "package:desktop": "pnpm stage:engine && pnpm --filter desktop tauri build",
     "tauri": "pnpm --filter desktop tauri"
   }
 }

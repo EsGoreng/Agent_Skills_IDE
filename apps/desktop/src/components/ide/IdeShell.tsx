@@ -195,11 +195,17 @@ export function IdeShell() {
         const line = ev.line;
         setLiveLogsByNode((prev) => {
           const cur = prev[neId] ?? { stdout: "", stderr: "" };
+          const maxChars = 200_000;
+          const combined = cur[streamKey] + line;
+          const bounded =
+            combined.length > maxChars
+              ? `[...truncated in-memory buffer; full log saved on disk...]\n${combined.slice(-maxChars)}`
+              : combined;
           return {
             ...prev,
             [neId]: {
               ...cur,
-              [streamKey]: cur[streamKey] + line,
+              [streamKey]: bounded,
             },
           };
         });

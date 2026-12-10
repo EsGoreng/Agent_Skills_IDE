@@ -294,7 +294,14 @@ class ExecutionService:
                 return ""
             if not resolved.exists():
                 return ""
-            return resolved.read_text(encoding="utf-8", errors="replace")
+            max_bytes = 512_000
+            size = resolved.stat().st_size
+            if size <= max_bytes:
+                return resolved.read_text(encoding="utf-8", errors="replace")
+            with resolved.open("rb") as handle:
+                handle.seek(-max_bytes, 2)
+                tail = handle.read(max_bytes).decode("utf-8", errors="replace")
+            return f"[VSP: showing last {max_bytes // 1024} KB of {size} bytes; full log at {resolved.name}]\n{tail}"
 
         return NodeLogsResponse(
             node_execution_id=ne.id,

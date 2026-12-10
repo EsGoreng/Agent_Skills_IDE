@@ -10,6 +10,8 @@ apps/desktop/tsconfig.tsbuildinfo
 # Tauri / Rust
 apps/src-tauri/target/
 apps/src-tauri/gen/
+apps/src-tauri/resources/engine/*
+!apps/src-tauri/resources/engine/.gitkeep
 
 # Python Engine
 engine/.venv/
