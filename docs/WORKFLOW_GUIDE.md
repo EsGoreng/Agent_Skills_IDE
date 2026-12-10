@@ -1,6 +1,37 @@
 # Panduan Workflow dan Arsitektur Eksekusi VSP
 
-Dokumen ini menjelaskan cara **Visual Skill Pipeline Designer (VSP)** merancang, memvalidasi, dan menjalankan workflow berbasis DAG untuk pengguna maupun agen AI yang bekerja di repositori ini.
+Dokumen ini menjelaskan cara **Visual Skill Pipeline Designer (VSP)** merancang, memvalidasi, dan menjalankan workflow berbasis DAG untuk pengguna non-teknis, pengembang, maupun agen AI yang bekerja di repositori ini.
+
+## Ringkasan Konsep (Versi Non-Teknis)
+
+Bayangkan workflow di VSP seperti **kerja tim estafet di kantor**. Kamu menggambar alur kotak-kotak di kanvas, lalu menekan tombol **Run** agar komputer mengerjakannya langkah demi langkah sesuai garis panah.
+
+### Peran Tiap Kotak (Node)
+
+Setiap kotak adalah satu petugas dengan tugas khusus:
+- `Prompt` menyiapkan catatan atau perintah awal.
+- `Skill` memanggil asisten AI yang dibekali buku panduan kerja (`SKILL.md`).
+- `Agent` memanggil asisten AI dengan instruksi singkat langsung di kotak itu.
+- `Script` menjalankan mesin otomatis di komputer (seperti pemotong video FFmpeg atau pengubah HTML menjadi gambar) tanpa memakai kuota AI.
+- `Condition` menjadi percabangan (jika memenuhi syarat lanjut ke jalur A, jika tidak ke jalur B).
+- `ForEach` memecah satu daftar pekerjaan (misalnya 8 klip video) agar dikerjakan satu per satu atau paralel.
+- `Merge` mengumpulkan hasil dari banyak cabang menjadi satu.
+- `Loop` mengulang langkah perbaikan sampai hasilnya lolos pengecekan atau mencapai batas ulang.
+- `Approval` menghentikan alur sementara sampai kamu meninjau hasilnya dan menekan setuju atau tolak.
+
+### Papan Tulis Bersama dan Penyimpanan Berkas
+
+Setiap petugas AI di kotak baru bekerja dengan ingatan segar dari nol. Supaya petugas terakhir tidak lupa instruksi dari petugas pertama (meski di tengahnya ada mesin `Script`), VSP menempelkan catatan penting setiap langkah di papan tulis bersama (`context.json`). Berkas berukuran besar seperti video, gambar, atau halaman HTML tidak ditempelkan mentah-mentah ke catatan pesan; berkas itu disimpan di folder proyek, lalu petugas hanya saling memberi alamat berkasnya.
+
+### Pilihan Ketebalan Catatan untuk AI (`context_mode`)
+
+1. `compact` (bawaan): petugas berikutnya menerima catatan hasil kerja yang sudah dirapikan dari langkah sebelumnya tanpa pengulangan. Hemat kuota dan cocok untuk hampir semua alur.
+2. `mapped`: petugas berikutnya hanya menerima beberapa poin spesifik yang kamu minta (misalnya judul dan alamat gambar saja). Paling hemat biaya dan rapi.
+3. `full`: seluruh catatan mentah dari semua petugas sejak langkah pertama ditumpuk sekaligus. Cocok hanya saat melacak kesalahan, karena pemakaian kuota AI paling boros.
+
+### Hemat Waktu saat Mengulang
+
+Jika langkah ke-6 gagal di tengah jalan, kamu tidak perlu mengulang proses dari langkah pertama. Fitur **Re-run Failed** atau **Re-run From This Node** melanjutkan pekerjaan dari titik yang bermasalah, sedangkan **Enable Step Cache** melewatkan langkah yang bahan dan pengaturannya tidak berubah.
 
 ## 1. Struktur Workspace Portabel
 
@@ -60,7 +91,7 @@ Jika output JSON sebuah node (`script`, `skill`, atau `agent` dengan `output_for
 
 Secara bawaan, node `skill` dan `agent` memakai `context_mode: "compact"`. Pada mode ini, field duplikat (`stdout`, `result`, dan pengulangan `text`) dibuang dari JSON prompt agar tidak terkirim dua sampai tiga kali. Jika nilai teks melebihi batas inline (`max_inline_chars`, bawaan `16000`), prompt hanya menerima potongan awal beserta pointer ke file `input.json` lengkap.
 
-Dua mode lain juga tersedia di inspector node: `mapped` hanya mengirim field hasil mapping, `pipeline_input`, dan `artifacts`, sedangkan `full` mengirim seluruh struktur `upstream` dan `nodes`.
+Dua mode lain juga tersedia di inspector node: `mapped` hanya mengirim field hasil mapping, `pipeline_input`, dan `artifacts` (paling hemat token ketika node hanya butuh poin tertentu), sedangkan `full` mengirim seluruh struktur `upstream` dan `nodes` tanpa pemotongan (cocok untuk debugging).
 
 ### D. Pengiriman Payload Besar dan *Pass-by-Reference*
 
